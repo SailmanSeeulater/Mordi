@@ -16,8 +16,15 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface TodoRepository extends JpaRepository<Todo, Long> {
 
-    /** The list: everything not cleared or removed, open items first, each group oldest first. */
-    List<Todo> findByUserAndClearedAtIsNullAndRemovedAtIsNullOrderByDoneAscCreatedAtAsc(User user);
+    /**
+     * The list: everything not cleared or removed. Open items first; among
+     * them Now, High, Mid, Low, then the untagged; then oldest first.
+     */
+    @Query("select t from Todo t where t.user = :user and t.clearedAt is null and t.removedAt is null "
+         + "order by t.done asc, "
+         + "case t.priority when 'now' then 0 when 'high' then 1 when 'mid' then 2 when 'low' then 3 else 4 end asc, "
+         + "t.createdAt asc, t.id asc")
+    List<Todo> findList(@Param("user") User user);
 
     /**
      * History: what was done or removed, by the moment it left the list,

@@ -1,6 +1,8 @@
-import { useRef, useState } from 'react';
-import useTodos from '../hooks/useTodos';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import useTodos, { MAX_TODO_TEXT } from '../hooks/useTodos';
 import { MAX_STEPS } from '../lib/todoSteps';
+import { PRIORITIES, priorityLabel, priorityOf } from '../lib/todoPriority';
 import './todo.css';
 
 const icon = {
@@ -31,6 +33,18 @@ const IconRemove = () => (
 const IconPlus = () => (
   <svg {...icon}>
     <path d="M12 5v14M5 12h14" />
+  </svg>
+);
+
+const IconFlag = () => (
+  <svg {...icon}>
+    <path d="M6 21V4M6 4.5h11l-2.5 4 2.5 4H6" />
+  </svg>
+);
+
+const IconEdit = () => (
+  <svg {...icon}>
+    <path d="M4 20l1-4.5L16.5 4l3.5 3.5L8.5 19 4 20zM14 6.5l3.5 3.5" />
   </svg>
 );
 
@@ -65,10 +79,25 @@ function StepRing({ fraction, done }) {
  * one. No description field, on purpose: a to-do here is a reminder, not a
  * task with a body. A to-do can have a few steps under it, though: its tick
  * becomes a ring that fills as they're done, and the last one finishes it.
+ * It can carry a priority tag, which moves it up the list, and the pencil
+ * changes its words.
  */
 export default function TodoList() {
-  const { todos, loadState, error, retry, add, toggle, remove, clearDone, toggleStep, addStep, removeStep } =
-    useTodos();
+  const {
+    todos,
+    loadState,
+    error,
+    retry,
+    add,
+    toggle,
+    remove,
+    clearDone,
+    toggleStep,
+    addStep,
+    removeStep,
+    setPriority,
+    rename,
+  } = useTodos();
   const [draft, setDraft] = useState('');
 
   const open = todos.filter((t) => !t.done).length;
@@ -151,6 +180,8 @@ export default function TodoList() {
               onToggleStep={toggleStep}
               onAddStep={addStep}
               onRemoveStep={removeStep}
+              onPriority={setPriority}
+              onRename={rename}
             />
           ))}
         </ul>
@@ -172,11 +203,175 @@ export default function TodoList() {
   );
 }
 
+/**
+ * The to-do's priority: a small tag when it has one, a faint flag when it
+ * doesn't. Either opens a menu of the four tags and None, with Edit under
+ * them: on a phone the row has no room for a pencil of its own.
+ *
+ * The menu is portalled to the nearest [data-theme] and placed from a
+ * measurement of the button, as Select's list is: the card the list sits in
+ * clips what overflows it, and the theme's colours are declared on that
+ * element. Unlike Select, focus moves into the menu, the way a menu button's
+ * does: arrows walk it, Enter picks, Escape hands focus back.
+ */
+function PriorityTag({ todo, onPick, onEdit }) {
+  // The themed element the menu is drawn in; null while it's closed.
+  const [host, setHost] = useState(null);
+  const button = useRef(null);
+  const menu = useRef(null);
+  const menuId = useId();
+  const open = host !== null;
+  const priority = priorityOf(todo);
+  const choices = [...PRIORITIES, null];
+
+  const close = (refocus) => {
+    setHost(null);
+    if (refocus) button.current?.focus();
+  };
+
+  // Below the button and ending at its right edge; above it when there is
+  // no room below. Kept there while the page scrolls under it.
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    const place = () => {
+      const from = button.current?.getBoundingClientRect();
+      const el = menu.current;
+      if (!from || !el) return;
+      const gap = 6;
+      const below = window.innerHeight - from.bottom;
+      const up = below < el.offsetHeight + gap * 2 && from.top > below;
+      const left = Math.min(from.right - el.offsetWidth, window.innerWidth - el.offsetWidth - gap);
+      el.style.top = `${up ? from.top - el.offsetHeight - gap : from.bottom + gap}px`;
+      el.style.left = `${Math.max(gap, left)}px`;
+    };
+    place();
+    // Start on the tag it has, so Enter straight away changes nothing; on
+    // the first of them when it has none.
+    const has = priority && menu.current?.querySelector('[aria-checked="true"]');
+    (has || menu.current?.querySelector('button'))?.focus();
+    window.addEventListener('scroll', place, true);
+    window.addEventListener('resize', place);
+    return () => {
+      window.removeEventListener('scroll', place, true);
+      window.removeEventListener('resize', place);
+    };
+  }, [open, priority]);
+
+  // Pressing anywhere else closes it.
+  useEffect(() => {
+    if (!open) return undefined;
+    const onPointerDown = (e) => {
+      if (!button.current?.contains(e.target) && !menu.current?.contains(e.target)) setHost(null);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [open]);
+
+  const onMenuKeyDown = (e) => {
+    const items = [...menu.current.querySelectorAll('button')];
+    const at = items.indexOf(document.activeElement);
+    const go = (to) => {
+      e.preventDefault();
+      items[(to + items.length) % items.length]?.focus();
+    };
+    switch (e.key) {
+      case 'ArrowDown':
+        go(at + 1);
+        break;
+      case 'ArrowUp':
+        go(at - 1);
+        break;
+      case 'Home':
+        go(0);
+        break;
+      case 'End':
+        go(items.length - 1);
+        break;
+      case 'Escape':
+        e.preventDefault();
+        // The menu's own Escape: nothing around it should close as well.
+        e.stopPropagation();
+        close(true);
+        break;
+      case 'Tab':
+        // Not prevented: with focus back on the button, Tab carries on from
+        // there rather than from wherever the menu was drawn.
+        close(true);
+        break;
+      default:
+        break;
+    }
+  };
+
+  return (
+    <>
+      <button
+        type="button"
+        ref={button}
+        className={priority ? 'todo__prio' : 'todo__quiet todo__flag'}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        aria-label={`Priority for ${todo.text}: ${priorityLabel(priority)}`}
+        title={priority ? 'Change priority' : 'Set a priority'}
+        onClick={() => (open ? close(false) : setHost(button.current.closest('[data-theme]') ?? document.body))}
+      >
+        {priority ? <span className={`todo__tag todo__tag--${priority}`}>{priorityLabel(priority)}</span> : <IconFlag />}
+      </button>
+      {open &&
+        createPortal(
+          <div id={menuId} ref={menu} className="todo__menu" role="menu" aria-label={todo.text} onKeyDown={onMenuKeyDown}>
+            <div role="group" aria-label="Priority">
+              {choices.map((choice) => (
+                <button
+                  key={choice ?? 'none'}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={choice === priority}
+                  tabIndex={-1}
+                  className="todo__menu-item"
+                  onClick={() => {
+                    close(true);
+                    onPick(todo, choice);
+                  }}
+                >
+                  <span className={`todo__dot todo__dot--${choice ?? 'none'}`} aria-hidden="true" />
+                  <span>{priorityLabel(choice)}</span>
+                  {choice === priority && <IconTick />}
+                </button>
+              ))}
+            </div>
+            <div className="todo__menu-rule" role="separator" />
+            <button
+              type="button"
+              role="menuitem"
+              tabIndex={-1}
+              className="todo__menu-item"
+              onClick={() => {
+                // No focus back to the tag: the field takes it.
+                close(false);
+                onEdit(button.current);
+              }}
+            >
+              <IconEdit />
+              <span>Edit</span>
+            </button>
+          </div>,
+          host,
+        )}
+    </>
+  );
+}
+
 /** One to-do, its steps under it while it's open, and a line for adding a step. */
-function TodoItem({ todo, onToggle, onRemove, onToggleStep, onAddStep, onRemoveStep }) {
+function TodoItem({ todo, onToggle, onRemove, onToggleStep, onAddStep, onRemoveStep, onPriority, onRename }) {
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState('');
+  // The new words while the to-do's text is being changed; null otherwise.
+  const [editing, setEditing] = useState(null);
   const input = useRef(null);
+  const editInput = useRef(null);
+  const editButton = useRef(null);
   const steps = todo.steps ?? [];
   const stepsDone = steps.filter((s) => s.done).length;
   const saved = !String(todo.id).startsWith('temp-');
@@ -207,36 +402,97 @@ function TodoItem({ todo, onToggle, onRemove, onToggleStep, onAddStep, onRemoveS
     else if (steps.length + 1 >= MAX_STEPS) closeStep();
   };
 
+  // The field opens focused with the words selected, ready to type over.
+  const isEditing = editing !== null;
+  useEffect(() => {
+    if (!isEditing) return;
+    editInput.current?.focus();
+    editInput.current?.select();
+  }, [isEditing]);
+
+  // Enter and leaving the field save; Escape puts the words back. Enter and
+  // Escape hand focus back to the row, so the keyboard stays on it. That
+  // move blurs the field, which would save a second time (or save what
+  // Escape just dropped), so only the first close counts.
+  const editOpen = useRef(false);
+  // The button that opened the field (the pencil, or the tag whose menu has
+  // Edit), which is where focus goes back to.
+  const editFrom = useRef(null);
+  const openEdit = (from) => {
+    editOpen.current = true;
+    editFrom.current = from;
+    setEditing(todo.text);
+  };
+  const closeEdit = (save, refocus) => {
+    if (!editOpen.current) return;
+    editOpen.current = false;
+    setEditing(null);
+    if (save) onRename(todo, editing);
+    if (refocus) editFrom.current?.focus();
+  };
+
+  // The box, or the ring when it has steps.
+  const mark = steps.length ? (
+    <StepRing fraction={stepsDone / steps.length} done={todo.done} />
+  ) : (
+    <span className="todo__box" aria-hidden="true">
+      {todo.done && <IconTick />}
+    </span>
+  );
+
   return (
     <li className={`todo__item${todo.done ? ' todo__item--done' : ''}`}>
       <div className="todo__row">
-        <button
-          type="button"
-          className="todo__check"
-          role="checkbox"
-          aria-checked={todo.done}
-          aria-describedby={steps.length ? `todo-steps-${todo.id}` : undefined}
-          onClick={() => onToggle(todo)}
-        >
-          {steps.length ? (
-            <StepRing fraction={stepsDone / steps.length} done={todo.done} />
-          ) : (
-            <span className="todo__box" aria-hidden="true">
-              {todo.done && <IconTick />}
-            </span>
-          )}
-          <span className="todo__text">{todo.text}</span>
-          {steps.length > 0 && (
-            <span className="todo__count" id={`todo-steps-${todo.id}`}>
-              <span aria-hidden="true">
-                {stepsDone}/{steps.length}
+        {isEditing ? (
+          <form
+            className="todo__check todo__check--edit"
+            onSubmit={(e) => {
+              e.preventDefault();
+              closeEdit(true, true);
+            }}
+          >
+            {mark}
+            <label className="app-sr" htmlFor={`todo-edit-${todo.id}`}>
+              New text for {todo.text}
+            </label>
+            <input
+              id={`todo-edit-${todo.id}`}
+              ref={editInput}
+              className="todo__edit"
+              value={editing}
+              onChange={(e) => setEditing(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') closeEdit(false, true);
+              }}
+              onBlur={() => closeEdit(true, false)}
+              maxLength={MAX_TODO_TEXT}
+              autoComplete="off"
+              enterKeyHint="done"
+            />
+          </form>
+        ) : (
+          <button
+            type="button"
+            className="todo__check"
+            role="checkbox"
+            aria-checked={todo.done}
+            aria-describedby={steps.length ? `todo-steps-${todo.id}` : undefined}
+            onClick={() => onToggle(todo)}
+          >
+            {mark}
+            <span className="todo__text">{todo.text}</span>
+            {steps.length > 0 && (
+              <span className="todo__count" id={`todo-steps-${todo.id}`}>
+                <span aria-hidden="true">
+                  {stepsDone}/{steps.length}
+                </span>
+                <span className="app-sr">
+                  {stepsDone} of {steps.length} steps done
+                </span>
               </span>
-              <span className="app-sr">
-                {stepsDone} of {steps.length} steps done
-              </span>
-            </span>
-          )}
-        </button>
+            )}
+          </button>
+        )}
         {canAddStep && (
           <button
             type="button"
@@ -246,6 +502,24 @@ function TodoItem({ todo, onToggle, onRemove, onToggleStep, onAddStep, onRemoveS
             title="Add a step"
           >
             <IconPlus />
+          </button>
+        )}
+        {saved && <PriorityTag todo={todo} onPick={onPriority} onEdit={openEdit} />}
+        {saved && (
+          <button
+            type="button"
+            ref={editButton}
+            className="todo__quiet todo__pencil"
+            // Pressing it while the field is open keeps the field's focus, so
+            // the click is what saves, not a blur followed by a fresh edit.
+            onMouseDown={(e) => {
+              if (isEditing) e.preventDefault();
+            }}
+            onClick={() => (isEditing ? closeEdit(true, true) : openEdit(editButton.current))}
+            aria-label={`Edit: ${todo.text}`}
+            title="Edit"
+          >
+            <IconEdit />
           </button>
         )}
         <button

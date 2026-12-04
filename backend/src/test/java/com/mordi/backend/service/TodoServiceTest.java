@@ -247,6 +247,58 @@ class TodoServiceTest {
     }
 
     @Nested
+    class Priority {
+
+        private TodoRequest priority(String tag) {
+            TodoRequest request = new TodoRequest();
+            request.setPriority(tag);
+            return request;
+        }
+
+        @Test
+        void aNewToDoHasNone() {
+            assertThat(todoService.createTodo(ME, request("Call the landlord", null)).getPriority()).isNull();
+        }
+
+        @Test
+        void isSetFromAnyOfTheFourTrimmedAndInLowercase() {
+            when(todoRepository.findById(5L)).thenReturn(Optional.of(existing(5L, me, false)));
+
+            for (String tag : TodoService.PRIORITIES) {
+                assertThat(todoService.updateTodo(ME, 5L, priority(tag)).getPriority()).isEqualTo(tag);
+            }
+            assertThat(todoService.updateTodo(ME, 5L, priority("  High ")).getPriority()).isEqualTo("high");
+            assertThat(todoService.updateTodo(ME, 5L, priority("NOW")).getPriority()).isEqualTo("now");
+        }
+
+        @Test
+        void aRequestWithoutOneLeavesItAndNoneTakesItOff() {
+            Todo todo = existing(5L, me, false);
+            todo.setPriority("high");
+            when(todoRepository.findById(5L)).thenReturn(Optional.of(todo));
+
+            assertThat(todoService.updateTodo(ME, 5L, request("Buy oat milk", null)).getPriority()).isEqualTo("high");
+            assertThat(todoService.updateTodo(ME, 5L, request(null, true)).getPriority()).isEqualTo("high");
+            assertThat(todoService.updateTodo(ME, 5L, priority(" None ")).getPriority()).isNull();
+        }
+
+        @Test
+        void refusesAnythingElseAndKeepsWhatWasThere() {
+            Todo todo = existing(5L, me, false);
+            todo.setPriority("mid");
+            when(todoRepository.findById(5L)).thenReturn(Optional.of(todo));
+
+            for (String bad : List.of("urgent", "", "   ", "highest", "1")) {
+                assertThatThrownBy(() -> todoService.updateTodo(ME, 5L, priority(bad)))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("A priority is low, mid, high, now or none");
+            }
+            assertThat(todo.getPriority()).isEqualTo("mid");
+            verify(todoRepository, never()).save(any());
+        }
+    }
+
+    @Nested
     class Ownership {
 
         @Test
@@ -326,9 +378,11 @@ class TodoServiceTest {
     class Listing {
 
         @Test
-        void asksForOpenItemsFirstInTheOrderTheyWereAdded() {
+        void asksForTheListInTheOrderTheRepositoryKeeps() {
+            // Open first, then by priority, then oldest first: TodoQueriesIT
+            // checks the order itself against a real database.
             List<Todo> mine = List.of(existing(1L, me, false));
-            when(todoRepository.findByUserAndClearedAtIsNullAndRemovedAtIsNullOrderByDoneAscCreatedAtAsc(me)).thenReturn(mine);
+            when(todoRepository.findList(me)).thenReturn(mine);
 
             assertThat(todoService.getTodos(ME)).isSameAs(mine);
         }

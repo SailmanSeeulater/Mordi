@@ -15,6 +15,7 @@ import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
@@ -43,6 +44,12 @@ public class TodoService {
     /** A few steps, not a project plan. */
     static final int MAX_STEPS = 20;
 
+    /** The priority tags, as they're stored and sent. */
+    static final List<String> PRIORITIES = List.of("low", "mid", "high", "now");
+
+    /** What an app sends to take the tag off. */
+    static final String NO_PRIORITY = "none";
+
     /** History's to-dos come a page at a time. */
     static final int HISTORY_PAGE = 50;
 
@@ -62,7 +69,7 @@ public class TodoService {
     }
 
     public List<Todo> getTodos(String email) {
-        return todoRepository.findByUserAndClearedAtIsNullAndRemovedAtIsNullOrderByDoneAscCreatedAtAsc(findUser(email));
+        return todoRepository.findList(findUser(email));
     }
 
     /** Done or removed, by when it left the list, newest first: History's to-dos. */
@@ -100,6 +107,9 @@ public class TodoService {
         }
         if (request.getSteps() != null) {
             todo.setSteps(requireSteps(request.getSteps()));
+        }
+        if (request.getPriority() != null) {
+            todo.setPriority(requirePriority(request.getPriority()));
         }
         // Whether the to-do is done stays the app's call, as it sends it: the
         // apps tick it when its last step is ticked, and reopen it when one is
@@ -187,6 +197,18 @@ public class TodoService {
                 text.length() <= MAX_TEXT ? text : text.substring(0, MAX_TEXT), step.isDone()));
         }
         return checked;
+    }
+
+    /** One of the four tags, in lowercase; null for "none", which takes the tag off. */
+    private String requirePriority(String priority) {
+        String tag = priority.trim().toLowerCase(Locale.ROOT);
+        if (tag.equals(NO_PRIORITY)) {
+            return null;
+        }
+        if (!PRIORITIES.contains(tag)) {
+            throw new IllegalArgumentException("A priority is low, mid, high, now or none");
+        }
+        return tag;
     }
 
     private User findUser(String email) {

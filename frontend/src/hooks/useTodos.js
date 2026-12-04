@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import client from '../api/client';
 import { toIsoDate } from '../pages/dashboardData';
 import { addStep as withStep, finishSteps, toggleStep as tickStep } from '../lib/todoSteps';
+import { priorityBody, priorityOf, sortTodos } from '../lib/todoPriority';
 
 /**
  * Fired after any change to the list is saved. Finished to-dos show in Lately
@@ -9,14 +10,8 @@ import { addStep as withStep, finishSteps, toggleStep as tickStep } from '../lib
  */
 export const TODOS_CHANGED = 'mordi:todos-changed';
 
-/** Open items first, each group in the order it was added — same as the API. */
-export function sortTodos(todos) {
-  return [...todos].sort((a, b) => {
-    if (a.done !== b.done) return a.done ? 1 : -1;
-    const byTime = String(a.createdAt ?? '').localeCompare(String(b.createdAt ?? ''));
-    return byTime || String(a.id).localeCompare(String(b.id));
-  });
-}
+/** As long as the server keeps: longer text is cut there, so it is cut here first. */
+export const MAX_TODO_TEXT = 200;
 
 /**
  * The caller's to-dos, with changes applied optimistically.
@@ -183,6 +178,43 @@ export default function useTodos() {
     [current, replace],
   );
 
+  // One field of a to-do changed, then saved; only that field is put back if
+  // the save fails, so another change made to the same to-do meanwhile stays.
+  const change = useCallback(
+    (now, field, value, body, failure) => {
+      const set = (v) => (list) => list.map((t) => (t.id === now.id ? { ...t, [field]: v } : t));
+      return run({
+        apply: set(value),
+        undo: set(now[field] ?? null),
+        request: () => client.put(`/api/todos/${now.id}`, body),
+        failure,
+      });
+    },
+    [run],
+  );
+
+  /** The priority tag set, or taken off with null. The list re-sorts around it. */
+  const setPriority = useCallback(
+    (todo, priority) => {
+      const now = current(todo);
+      const next = priority ?? null;
+      if (!now || priorityOf(now) === next) return null;
+      return change(now, 'priority', next, priorityBody(next), 'Couldn’t change the priority. Try again.');
+    },
+    [current, change],
+  );
+
+  /** New text for a to-do. Blank, or the same as it was, changes nothing. */
+  const rename = useCallback(
+    (todo, text) => {
+      const now = current(todo);
+      const trimmed = text.trim().slice(0, MAX_TODO_TEXT);
+      if (!now || !trimmed || trimmed === now.text) return null;
+      return change(now, 'text', trimmed, { text: trimmed }, 'Couldn’t save that change. Try again.');
+    },
+    [current, change],
+  );
+
   const remove = useCallback(
     (todo) =>
       run({
@@ -205,5 +237,19 @@ export default function useTodos() {
     });
   }, [run]);
 
-  return { todos, loadState, error, retry, add, toggle, remove, clearDone, toggleStep, addStep, removeStep };
+  return {
+    todos,
+    loadState,
+    error,
+    retry,
+    add,
+    toggle,
+    remove,
+    clearDone,
+    toggleStep,
+    addStep,
+    removeStep,
+    setPriority,
+    rename,
+  };
 }

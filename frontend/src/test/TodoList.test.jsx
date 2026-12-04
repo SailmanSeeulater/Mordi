@@ -87,3 +87,236 @@ describe('TodoList steps', () => {
     expect(screen.queryByRole('checkbox', { name: 'Book flights' })).not.toBeInTheDocument();
   });
 });
+
+describe('TodoList priority', () => {
+  const dentist = { ...shoes, id: 9, text: 'Book the dentist', createdAt: '2026-11-19T11:00:00', priority: 'high' };
+  const names = () => screen.getAllByRole('checkbox').map((row) => row.textContent);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    client.get.mockResolvedValue({ data: [shoes, dentist] });
+    client.put.mockImplementation((url, body) => Promise.resolve({ data: body }));
+  });
+
+  it('shows the tag on a to-do that has one, a flag on one without, and the tagged one first', async () => {
+    render(<TodoList />);
+
+    expect(await screen.findByRole('button', { name: 'Priority for Book the dentist: High' })).toHaveTextContent('High');
+    expect(screen.getByRole('button', { name: 'Priority for Buy new running shoes: None' })).toHaveTextContent('');
+    expect(names()).toEqual(['Book the dentist', 'Buy new running shoes']);
+  });
+
+  it('sets one from the menu, and the list re-sorts around it', async () => {
+    render(<TodoList />);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Priority for Buy new running shoes: None' }));
+    const menu = screen.getByRole('menu', { name: 'Buy new running shoes' });
+    expect(within(menu).getAllByRole('menuitemradio').map((item) => item.textContent)).toEqual([
+      'Low',
+      'Mid',
+      'High',
+      'Now',
+      'None',
+    ]);
+    expect(within(menu).getByRole('menuitemradio', { name: 'None' })).toHaveAttribute('aria-checked', 'true');
+    await userEvent.click(within(menu).getByRole('menuitemradio', { name: 'Now' }));
+
+    expect(client.put).toHaveBeenCalledWith('/api/todos/8', { priority: 'now' });
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    const tag = screen.getByRole('button', { name: 'Priority for Buy new running shoes: Now' });
+    expect(tag).toHaveTextContent('Now');
+    expect(tag).toHaveFocus();
+    expect(names()).toEqual(['Buy new running shoes', 'Book the dentist']);
+  });
+
+  it('takes it off with None, sending "none"', async () => {
+    render(<TodoList />);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Priority for Book the dentist: High' }));
+    await userEvent.click(screen.getByRole('menuitemradio', { name: 'None' }));
+
+    expect(client.put).toHaveBeenCalledWith('/api/todos/9', { priority: 'none' });
+    expect(screen.getByRole('button', { name: 'Priority for Book the dentist: None' })).toBeInTheDocument();
+    // Untagged again, it goes back among the others by age.
+    expect(names()).toEqual(['Buy new running shoes', 'Book the dentist']);
+  });
+
+  it('works from the keyboard: Enter opens it on the tag it has, arrows move, Enter picks', async () => {
+    render(<TodoList />);
+
+    const tag = await screen.findByRole('button', { name: 'Priority for Book the dentist: High' });
+    tag.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(tag).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('menuitemradio', { name: 'High' })).toHaveFocus();
+
+    await userEvent.keyboard('{ArrowUp}');
+    expect(screen.getByRole('menuitemradio', { name: 'Mid' })).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+
+    expect(client.put).toHaveBeenCalledWith('/api/todos/9', { priority: 'mid' });
+    expect(screen.getByRole('button', { name: 'Priority for Book the dentist: Mid' })).toHaveFocus();
+  });
+
+  it('closes on Escape without changing anything, and hands focus back', async () => {
+    render(<TodoList />);
+
+    const flag = await screen.findByRole('button', { name: 'Priority for Buy new running shoes: None' });
+    await userEvent.click(flag);
+    // Nothing set yet: it starts on the first.
+    expect(screen.getByRole('menuitemradio', { name: 'Low' })).toHaveFocus();
+    await userEvent.keyboard('{End}');
+    expect(screen.getByRole('menuitem', { name: 'Edit' })).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(flag).toHaveFocus();
+    expect(flag).toHaveAttribute('aria-expanded', 'false');
+    expect(client.put).not.toHaveBeenCalled();
+  });
+
+  it('picking the tag it already has sends nothing', async () => {
+    render(<TodoList />);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Priority for Book the dentist: High' }));
+    await userEvent.click(screen.getByRole('menuitemradio', { name: 'High' }));
+
+    expect(client.put).not.toHaveBeenCalled();
+  });
+
+  it('puts the tag back and says so when it cannot be saved', async () => {
+    client.put.mockRejectedValue(new Error('offline'));
+    render(<TodoList />);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Priority for Book the dentist: High' }));
+    await userEvent.click(screen.getByRole('menuitemradio', { name: 'Low' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t change the priority. Try again.');
+    expect(screen.getByRole('button', { name: 'Priority for Book the dentist: High' })).toBeInTheDocument();
+    expect(names()).toEqual(['Book the dentist', 'Buy new running shoes']);
+  });
+
+  it('keeps the tag on a finished to-do', async () => {
+    client.get.mockResolvedValue({ data: [{ ...dentist, done: true }, shoes] });
+    render(<TodoList />);
+
+    expect(await screen.findByRole('button', { name: 'Priority for Book the dentist: High' })).toHaveTextContent('High');
+    // Done ones still come last, whatever their tag.
+    expect(names()).toEqual(['Buy new running shoes', 'Book the dentist']);
+  });
+});
+
+describe('TodoList editing', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    client.get.mockResolvedValue({ data: [trip, shoes] });
+    client.put.mockImplementation((url, body) => Promise.resolve({ data: body }));
+  });
+
+  const edit = async (text) => {
+    await userEvent.click(await screen.findByRole('button', { name: `Edit: ${text}` }));
+    return screen.getByRole('textbox', { name: `New text for ${text}` });
+  };
+
+  it('opens a field on the pencil, focused with the words selected, and Enter saves', async () => {
+    render(<TodoList />);
+
+    const field = await edit('Buy new running shoes');
+    expect(field).toHaveFocus();
+    expect(field).toHaveValue('Buy new running shoes');
+    expect(field).toHaveAttribute('maxlength', '200');
+    expect([field.selectionStart, field.selectionEnd]).toEqual([0, 'Buy new running shoes'.length]);
+    // Typing replaces what is selected.
+    await userEvent.keyboard('  Buy trail shoes {Enter}');
+
+    expect(client.put).toHaveBeenCalledTimes(1);
+    expect(client.put).toHaveBeenCalledWith('/api/todos/8', { text: 'Buy trail shoes' });
+    expect(screen.queryByRole('textbox', { name: /New text for/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Buy trail shoes' })).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByRole('button', { name: 'Edit: Buy trail shoes' })).toHaveFocus();
+  });
+
+  it('puts the words back on Escape', async () => {
+    render(<TodoList />);
+
+    const field = await edit('Buy new running shoes');
+    await userEvent.keyboard('Something else{Escape}');
+
+    expect(field).not.toBeInTheDocument();
+    expect(client.put).not.toHaveBeenCalled();
+    expect(screen.getByRole('checkbox', { name: 'Buy new running shoes' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit: Buy new running shoes' })).toHaveFocus();
+  });
+
+  it('saves on leaving the field', async () => {
+    render(<TodoList />);
+
+    await edit('Buy new running shoes');
+    await userEvent.keyboard('Buy trail shoes');
+    await userEvent.click(screen.getByLabelText('New to-do'));
+
+    expect(client.put).toHaveBeenCalledTimes(1);
+    expect(client.put).toHaveBeenCalledWith('/api/todos/8', { text: 'Buy trail shoes' });
+    expect(screen.getByRole('checkbox', { name: 'Buy trail shoes' })).toBeInTheDocument();
+  });
+
+  it('changes nothing for blank or unchanged words', async () => {
+    render(<TodoList />);
+
+    await edit('Buy new running shoes');
+    await userEvent.keyboard('   {Enter}');
+    await edit('Buy new running shoes');
+    await userEvent.keyboard('Buy new running shoes {Enter}');
+
+    expect(client.put).not.toHaveBeenCalled();
+    expect(screen.getByRole('checkbox', { name: 'Buy new running shoes' })).toBeInTheDocument();
+  });
+
+  it('opens from Edit in the tag’s menu too, keeping steps and tick as they were', async () => {
+    render(<TodoList />);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Priority for Plan the trip: None' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
+    const field = screen.getByRole('textbox', { name: 'New text for Plan the trip' });
+    expect(field).toHaveFocus();
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    await userEvent.keyboard('Plan the big trip{Enter}');
+
+    expect(client.put).toHaveBeenCalledTimes(1);
+    expect(client.put).toHaveBeenCalledWith('/api/todos/7', { text: 'Plan the big trip' });
+    expect(screen.getByRole('checkbox', { name: /Plan the big trip/ })).toHaveAccessibleDescription('1 of 2 steps done');
+    expect(screen.getByRole('button', { name: 'Priority for Plan the big trip: None' })).toHaveFocus();
+  });
+
+  it('lets a finished to-do be edited, and leaves it finished', async () => {
+    client.get.mockResolvedValue({ data: [{ ...shoes, done: true, completedOn: '2026-11-19' }] });
+    render(<TodoList />);
+
+    await edit('Buy new running shoes');
+    await userEvent.keyboard('Buy trail shoes{Enter}');
+
+    expect(client.put).toHaveBeenCalledWith('/api/todos/8', { text: 'Buy trail shoes' });
+    expect(screen.getByRole('checkbox', { name: 'Buy trail shoes' })).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('a click on the words still ticks the to-do, and opens no field', async () => {
+    render(<TodoList />);
+
+    await userEvent.click(await screen.findByText('Buy new running shoes'));
+
+    expect(client.put).toHaveBeenCalledTimes(1);
+    expect(client.put.mock.calls[0][1].done).toBe(true);
+    expect(screen.queryByRole('textbox', { name: /New text for/ })).not.toBeInTheDocument();
+  });
+
+  it('puts the old words back and says so when it cannot be saved', async () => {
+    client.put.mockRejectedValue(new Error('offline'));
+    render(<TodoList />);
+
+    await edit('Buy new running shoes');
+    await userEvent.keyboard('Buy trail shoes{Enter}');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t save that change. Try again.');
+    expect(screen.getByRole('checkbox', { name: 'Buy new running shoes' })).toBeInTheDocument();
+  });
+});

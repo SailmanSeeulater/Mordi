@@ -25,9 +25,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * To-dos against a real PostgreSQL migrated by Flyway: V23's removed_at, the
- * list and the record leaving removed ones out, and History's page query
- * ordering by when each left the list. The unit tests mock all of these.
- * Each test's rows are rolled back.
+ * list and the record leaving removed ones out, the list's order by V26's
+ * priority, and History's page query ordering by when each left the list.
+ * The unit tests mock all of these. Each test's rows are rolled back.
  *
  *   MORDI_IT_DB=1 SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/mordi \
  *   SPRING_DATASOURCE_PASSWORD=... ./mvnw test -Dtest=TodoQueriesIT
@@ -76,6 +76,12 @@ class TodoQueriesIT {
         request.setDone(true);
         request.setCompletedOn(DAY);
         at(when).updateTodo(owner.getEmail(), todo.getId(), request);
+    }
+
+    private void tag(Todo todo, String priority) {
+        TodoRequest request = new TodoRequest();
+        request.setPriority(priority);
+        at("2026-11-03T08:30:00Z").updateTodo(sam.getEmail(), todo.getId(), request);
     }
 
     @Test
@@ -139,6 +145,42 @@ class TodoQueriesIT {
 
         assertThat(todos.findById(trip.getId()).orElseThrow().getSteps())
             .containsExactly(new TodoStep("a", "Book flights", true), new TodoStep("b", "Find a hotel", false));
+    }
+
+    @Test
+    void theListPutsOpenOnesFirstThenByPriorityThenOldestFirst() {
+        Todo plain = add(sam, "No tag, oldest", "2026-11-03T08:00:00Z");
+        Todo low = add(sam, "Low", "2026-11-03T08:01:00Z");
+        Todo mid = add(sam, "Mid", "2026-11-03T08:02:00Z");
+        Todo high = add(sam, "High, older", "2026-11-03T08:03:00Z");
+        Todo now = add(sam, "Now", "2026-11-03T08:04:00Z");
+        Todo high2 = add(sam, "High, newer", "2026-11-03T08:05:00Z");
+        Todo doneNow = add(sam, "Done, now", "2026-11-03T08:06:00Z");
+        Todo donePlain = add(sam, "Done, no tag", "2026-11-03T07:00:00Z");
+        add(sam, "No tag, newest", "2026-11-03T08:07:00Z");
+        tag(low, "low");
+        tag(mid, "mid");
+        tag(high, "high");
+        tag(now, "now");
+        tag(high2, "high");
+        tag(doneNow, "now");
+        finish(sam, donePlain, "2026-11-03T09:00:00Z");
+        finish(sam, doneNow, "2026-11-03T09:01:00Z");
+        em.flush();
+        em.clear();
+
+        assertThat(todos.findById(plain.getId()).orElseThrow().getPriority()).isNull();
+        assertThat(todos.findById(high.getId()).orElseThrow().getPriority()).isEqualTo("high");
+        assertThat(at("2026-11-03T12:00:00Z").getTodos(sam.getEmail())).extracting(Todo::getText).containsExactly(
+            "Now", "High, older", "High, newer", "Mid", "Low", "No tag, oldest", "No tag, newest",
+            "Done, now", "Done, no tag");
+
+        // Taking the tag off sends it back among the untagged, by age.
+        tag(now, "none");
+        em.flush();
+        em.clear();
+        assertThat(at("2026-11-03T12:00:00Z").getTodos(sam.getEmail())).extracting(Todo::getText).startsWith(
+            "High, older", "High, newer", "Mid", "Low", "No tag, oldest", "Now", "No tag, newest");
     }
 
     @Test
