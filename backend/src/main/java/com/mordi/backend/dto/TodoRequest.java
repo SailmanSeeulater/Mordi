@@ -15,4 +15,7 @@ public class TodoRequest {
     // The whole list of steps, replacing what was there. Absent leaves them
     // alone; empty clears them.
     private List<TodoStep> steps;
+    // "low", "mid", "high" or "now" sets the tag; "none" takes it off.
+    // Absent leaves it alone.
+    private String priority;
 }

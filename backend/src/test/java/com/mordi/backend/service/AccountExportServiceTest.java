@@ -114,6 +114,7 @@ class AccountExportServiceTest {
         Todo cleared = new Todo();
         cleared.setText("Book dentist");
         cleared.setDone(true);
+        cleared.setPriority("high");
         cleared.setClearedAt(Instant.parse("2026-10-02T09:00:00Z"));
         when(todos.findByUserOrderByCreatedAtAsc(me)).thenReturn(List.of(cleared));
 
@@ -150,7 +151,10 @@ class AccountExportServiceTest {
             assertThat(e.goalTitle()).isEqualTo("Run");
         });
         assertThat(export.notes()).singleElement().extracting(AccountExportService.NoteRow::body).isEqualTo("Size 10");
-        assertThat(export.todos()).singleElement().extracting(AccountExportService.TodoRow::text).isEqualTo("Book dentist");
+        assertThat(export.todos()).singleElement().satisfies(t -> {
+            assertThat(t.text()).isEqualTo("Book dentist");
+            assertThat(t.priority()).isEqualTo("high");
+        });
         assertThat(export.events()).singleElement().satisfies(e -> assertThat(e.fromConnectedCalendar()).isTrue());
         assertThat(export.sharedGoals()).singleElement().satisfies(s -> {
             assertThat(s.goalTitle()).isEqualTo("Read together");

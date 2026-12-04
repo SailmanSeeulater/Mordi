@@ -103,7 +103,7 @@ public class AccountExportService {
     public record NoteRow(String title, String body, boolean pinned, LocalDateTime createdAt, LocalDateTime updatedAt) {}
 
     public record TodoRow(String text, boolean done, LocalDateTime createdAt, Instant completedAt, Instant removedAt,
-                          List<TodoStep> steps) {}
+                          List<TodoStep> steps, String priority) {}
 
     public record EventRow(
         String title, String notes, LocalDateTime startsAt, LocalDateTime endsAt, boolean allDay,
@@ -143,7 +143,8 @@ public class AccountExportService {
                 .map(n -> new NoteRow(n.getTitle(), n.getBody(), n.isPinned(), n.getCreatedAt(), n.getUpdatedAt()))
                 .toList(),
             todos.findByUserOrderByCreatedAtAsc(user).stream()
-                .map(t -> new TodoRow(t.getText(), t.isDone(), t.getCreatedAt(), t.getCompletedAt(), t.getRemovedAt(), t.getSteps()))
+                .map(t -> new TodoRow(t.getText(), t.isDone(), t.getCreatedAt(), t.getCompletedAt(), t.getRemovedAt(),
+                    t.getSteps(), t.getPriority()))
                 .toList(),
             events.findByUserOrderByStartsAtAsc(user).stream().map(AccountExportService::event).toList(),
             reports.findByUserOrderByWeekStartDesc(user).stream().map(AccountExportService::report).toList(),

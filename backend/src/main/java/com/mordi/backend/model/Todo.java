@@ -60,6 +60,11 @@ public class Todo {
     @Column(nullable = false, columnDefinition = "jsonb")
     private List<TodoStep> steps = new ArrayList<>();
 
+    // Its priority tag: "low", "mid", "high" or "now", in lowercase. Null
+    // when it has none. The list puts Now first and the untagged last.
+    @Column(length = 8)
+    private String priority;
+
     @PrePersist
     protected void onCreate() {
         if (createdAt == null) {
