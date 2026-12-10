@@ -29,6 +29,7 @@ export function todoFeedItem(todo) {
     logDate: todo.completedOn,
     loggedAt: todo.completedAt ?? null,
     note: todo.text,
+    label: todo.label ?? null,
   };
 }
 

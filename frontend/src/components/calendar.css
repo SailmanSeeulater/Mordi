@@ -215,7 +215,10 @@
   margin-left: auto;
   font-size: 12px;
 }
-.cal__entry-top .mood + .cal__entry-remove { margin-left: 4px; }
+.cal__entry-top .mood + .cal__entry-remove,
+.cal__entry-top .label-pill + .cal__entry-remove { margin-left: 4px; }
+/* A label's pill, shortened if its name is long. */
+.cal__entry-top .label-pill { max-width: 14ch; }
 .cal__entry--removed {
   grid-template-columns: 1fr auto;
   align-items: center;

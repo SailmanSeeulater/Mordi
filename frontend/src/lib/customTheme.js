@@ -160,6 +160,23 @@ export function readability({ bg, surface, text }) {
   return checks.map((c) => ({ ...c, ok: c.ratio >= 4.5 }));
 }
 
+/**
+ * What the build turns `color-scheme` into, for a rule it never sees.
+ *
+ * The stylesheets use light-dark() (a label's pill, the activity grid). The
+ * production build compiles that into a pair of custom properties, and sets
+ * the pair wherever a stylesheet declares color-scheme: the built-in themes
+ * get it that way. A custom theme's rule is written here at run time, so it
+ * sets the pair itself. Without it a dark custom theme inherits the page's
+ * light pair, and everything written with light-dark() takes its light
+ * colours on a dark ground. On the dev server, where light-dark() is the
+ * browser's own, the pair is simply unused.
+ */
+const COMPILED_SCHEME = {
+  light: '  --lightningcss-light: initial;\n  --lightningcss-dark: ;',
+  dark: '  --lightningcss-light: ;\n  --lightningcss-dark: initial;',
+};
+
 export function customThemeCss(themes) {
   return themes
     .map(({ id, colors }) => {
@@ -167,7 +184,7 @@ export function customThemeCss(themes) {
       const decls = Object.entries(tokens)
         .map(([name, value]) => `  ${name}: ${value};`)
         .join('\n');
-      return `[data-theme='${id}'] {\n  color-scheme: ${scheme};\n${decls}\n}`;
+      return `[data-theme='${id}'] {\n  color-scheme: ${scheme};\n${COMPILED_SCHEME[scheme] ?? COMPILED_SCHEME.light}\n${decls}\n}`;
     })
     .join('\n\n');
 }

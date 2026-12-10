@@ -223,6 +223,32 @@ class TogetherServiceTest {
     }
 
     @Test
+    void week_carriesNoEntryOfAnyonesAtAll_soNoLabelNoteMoodOrPlaceCanCross() throws Exception {
+        when(memberRepository.existsByGoalAndUser(goal, friend)).thenReturn(true);
+        when(memberRepository.findByGoalOrderByJoinedAtAsc(goal)).thenReturn(List.of(member(owner), member(friend)));
+        LocalDate monday = LocalDate.of(2026, 9, 21);
+        when(behaviorRepository.completedDaysForGoal(10L, monday, monday.plusDays(6))).thenReturn(List.of(
+            new Object[] {1L, monday},
+            new Object[] {2L, monday}));
+
+        TogetherService.Week week = service.week("friend@mordi.com", 10L, monday);
+
+        // What members see of each other is built from a person's id and a
+        // date, the only two things the query hands over. No entry is loaded,
+        // so nothing an entry carries, its author's label included, is in
+        // what is sent.
+        com.fasterxml.jackson.databind.JsonNode sent = new com.fasterxml.jackson.databind.ObjectMapper()
+            .findAndRegisterModules().valueToTree(week);
+        assertThat(sent.findValues("label")).isEmpty();
+        assertThat(sent.findValues("note")).isEmpty();
+        assertThat(sent.findValues("mood")).isEmpty();
+        assertThat(sent.findValues("placeName")).isEmpty();
+        assertThat(sent.get("members").get(0).fieldNames()).toIterable()
+            .containsExactlyInAnyOrder("id", "name", "you", "owner", "days", "done");
+        verify(behaviorRepository, never()).findByUserAndLogDateBetween(any(), any(), any());
+    }
+
+    @Test
     void leave_asTheOwner_isRefused() {
         assertThatThrownBy(() -> service.leave("owner@mordi.com", 10L))
             .isInstanceOf(IllegalArgumentException.class);

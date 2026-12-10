@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import CalendarModal from '../components/CalendarModal';
+import { resetLabelsCache } from '../hooks/useLabels';
 import client from '../api/client';
 
 vi.mock('../api/client', () => ({
@@ -154,5 +155,17 @@ describe('CalendarModal', () => {
 
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(container.querySelectorAll('.cal__day')).toHaveLength(42);
+  });
+
+  it('shows an entry’s label in the day’s list', async () => {
+    const work = { id: 12, name: 'Work', color: 'blue' };
+    const month = [...SEPTEMBER.slice(0, 2), entry(3, '2026-09-17', true, { note: 'Quick loop', label: work }), SEPTEMBER[3]];
+    resetLabelsCache();
+    client.get.mockImplementation((url) => Promise.resolve({ data: url === '/api/labels' ? [work] : month }));
+    renderCalendar({ behaviors: month });
+
+    const labelled = (await screen.findByText('Quick loop')).closest('li');
+    await waitFor(() => expect(labelled.querySelector('.label-pill')).toHaveTextContent('Label: Work'));
+    expect(screen.getByText('Second entry today').closest('li').querySelector('.label-pill')).toBeNull();
   });
 });

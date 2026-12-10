@@ -6,6 +6,7 @@ import useWeekData from '../hooks/useWeekData';
 import useFinishedTodos from '../hooks/useFinishedTodos';
 import useSortOrder from '../hooks/useSortOrder';
 import useDragSort from '../hooks/useDragSort';
+import useLabels from '../hooks/useLabels';
 import AppShell from '../components/AppShell';
 import Modal from '../components/Modal';
 import GoalForm from '../components/GoalForm';
@@ -14,6 +15,7 @@ import CalendarModal from '../components/CalendarModal';
 import WeatherStrip from '../components/WeatherStrip';
 import NotesPanel from '../components/NotesPanel';
 import TimeLogger from '../components/TimeLogger';
+import EntryField from '../components/EntryField';
 import ActivityHeatmap from '../components/ActivityHeatmap';
 import TodoList from '../components/TodoList';
 import LatelyFeed from '../components/LatelyFeed';
@@ -490,7 +492,56 @@ export default function Dashboard() {
     },
     [handleTimeSaved, restoreEntry, showToast, unhide],
   );
-  const feed = useMemo(() => recent.filter((e) => !hiddenIds.has(e.id)), [recent, hiddenIds]);
+  // Putting a label on an entry from Lately, or taking it off. The pill
+  // changes at once and the request follows; if it fails, that one change is
+  // undone and a line says so. A change that was saved stands until the
+  // entries have been loaded again, so the pill never blinks back while the
+  // reload is on its way; after that the entries carry it themselves.
+  const labelList = useLabels();
+  const knownLabels = labelList.loadState === 'ready' ? labelList.labels : null;
+  const [labelChanges, setLabelChanges] = useState(() => new Map());
+  const loadedEntries = useRef(behaviors);
+  useEffect(() => {
+    loadedEntries.current = behaviors;
+  }, [behaviors]);
+  const labelEntry = useCallback(
+    async (entry, label) => {
+      const change = { label: label ?? null };
+      // Only this change is settled or undone below: a later one for the
+      // same entry stays as it is.
+      const settle = (next) =>
+        setLabelChanges((changes) => {
+          if (changes.get(entry.id) !== change) return changes;
+          const map = new Map(changes);
+          if (next) map.set(entry.id, next);
+          else map.delete(entry.id);
+          return map;
+        });
+      setLabelChanges((changes) => new Map(changes).set(entry.id, change));
+      try {
+        await client.put(`/api/behaviors/${entry.id}/label`, { labelId: label?.id ?? null });
+        settle({ ...change, until: loadedEntries.current });
+        // The calendar and anything else that reads the entries follow.
+        reload();
+      } catch {
+        settle(null);
+        showToast({ message: 'Couldn’t change that label. Check your connection and try again.', undoable: false });
+      }
+    },
+    [reload, showToast],
+  );
+  const feed = useMemo(
+    () =>
+      recent
+        .filter((e) => !hiddenIds.has(e.id))
+        .map((e) => {
+          const change = labelChanges.get(e.id);
+          // A saved change gives way once newer entries than it saw are in.
+          const stands = change && (change.until === undefined || change.until === behaviors);
+          return stands ? { ...e, label: change.label } : e;
+        }),
+    [recent, hiddenIds, labelChanges, behaviors],
+  );
   // The month calendar keeps its own Undo, in place of the entry, because a
   // toast behind its dialog can't be reached.
   const removeFromCalendar = useCallback(
@@ -851,6 +902,12 @@ export default function Dashboard() {
           </div>
 
           <div className="dash__col">
+            {/* A card of its own, first in the column: the quickest way to
+                put something in Lately sits above everything it feeds. On a
+                phone, where the columns stack, it still comes before To do. */}
+            {/* Saved exactly as a timed session is: the same reload of Lately
+                and the week, and the same Undo. */}
+            {on('entry') && <EntryField timerOn={on('timer')} onSaved={handleTimerSaved} />}
             {/* To do, the timer and Lately share one card, read top to bottom
                 as the day goes: what is left to do, what is being done now,
                 and what is done. */}
@@ -862,6 +919,8 @@ export default function Dashboard() {
                 todayIso={todayIso}
                 weekCount={summary.entries + todosThisWeek}
                 onRemove={removeEntry}
+                labels={knownLabels}
+                onLabel={labelEntry}
               />
             </div>
           </div>

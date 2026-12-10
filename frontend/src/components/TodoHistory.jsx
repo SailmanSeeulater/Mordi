@@ -2,6 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import client from '../api/client';
 import Modal from './Modal';
 import { parseIsoDate, toIsoDate } from '../pages/dashboardData';
+import { currentLabel } from '../lib/labels';
+import useLabels from '../hooks/useLabels';
+import LabelPill from './LabelPill';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -64,7 +67,8 @@ const cross = (
 /**
  * To-dos someone finished or removed, newest first and grouped by day, a
  * page at a time. Removing one from the list keeps it here; deleting it here
- * is what erases it.
+ * is what erases it. One that carried a label shows its pill, to read only:
+ * the list is where a label is changed.
  */
 export default function TodoHistory() {
   const [todos, setTodos] = useState([]);
@@ -75,6 +79,8 @@ export default function TodoHistory() {
   const [error, setError] = useState('');
   const [confirming, setConfirming] = useState(null);
   const [busy, setBusy] = useState(false);
+  const labelList = useLabels();
+  const labels = labelList.loadState === 'ready' ? labelList.labels : null;
 
   const fetchPage = useCallback(async (n) => {
     const res = await client.get('/api/todos/history', { params: { page: n } });
@@ -179,11 +185,15 @@ export default function TodoHistory() {
                     const removed = Boolean(todo.removedAt);
                     const time = timeOf(leftAt(todo));
                     const what = removed ? (todo.done ? 'Done, then removed' : 'Removed') : 'Done';
+                    const label = currentLabel(todo.label, labels);
                     return (
                       <li key={todo.id} className={`todo-history__item${removed ? ' todo-history__item--removed' : ''}`}>
                         <span className="todo-history__mark">{removed ? cross : tick}</span>
                         <div className="todo-history__body">
-                          <p className="todo-history__text">{todo.text}</p>
+                          <p className="todo-history__text">
+                            {todo.text}
+                            {label && <LabelPill label={label} className="todo-history__label" />}
+                          </p>
                           <p className="todo-history__meta">
                             {what}
                             {time && (

@@ -7,6 +7,7 @@ import com.mordi.backend.model.Category;
 import com.mordi.backend.model.Goal;
 import com.mordi.backend.model.GoalMember;
 import com.mordi.backend.model.GoalMessage;
+import com.mordi.backend.model.Label;
 import com.mordi.backend.model.Location;
 import com.mordi.backend.model.Note;
 import com.mordi.backend.model.PlanEvent;
@@ -20,6 +21,7 @@ import com.mordi.backend.repository.CategoryRepository;
 import com.mordi.backend.repository.GoalMemberRepository;
 import com.mordi.backend.repository.GoalMessageRepository;
 import com.mordi.backend.repository.GoalRepository;
+import com.mordi.backend.repository.LabelRepository;
 import com.mordi.backend.repository.LocationRepository;
 import com.mordi.backend.repository.NoteRepository;
 import com.mordi.backend.repository.PlanEventRepository;
@@ -41,8 +43,9 @@ import org.springframework.transaction.annotation.Transactional;
  * Everything Mordi keeps about one person, in one download.
  *
  * Built on the server so nothing is left out for want of an endpoint: goals
- * (archived and removed ones too), entries, places, categories, notes, every
- * to-do including cleared ones, calendar events, weekly reports, shared goals
+ * (archived and removed ones too), entries, places, categories, labels (and
+ * the name of the one each entry and to-do carries), notes, every to-do
+ * including cleared ones, calendar events, weekly reports, shared goals
  * joined and the messages written in them. Left out on purpose: the password
  * hash, session and push keys, and a connected calendar's secret address.
  * Other people's entries and messages in a shared goal are theirs, not this
@@ -57,6 +60,7 @@ public class AccountExportService {
     private final BehaviorRepository behaviors;
     private final LocationRepository locations;
     private final CategoryRepository categories;
+    private final LabelRepository labels;
     private final NoteRepository notes;
     private final TodoRepository todos;
     private final PlanEventRepository events;
@@ -73,6 +77,7 @@ public class AccountExportService {
         List<EntryRow> entries,
         List<PlaceRow> places,
         List<CategoryRow> categories,
+        List<LabelRow> labels,
         List<NoteRow> notes,
         List<TodoRow> todos,
         List<EventRow> events,
@@ -94,16 +99,18 @@ public class AccountExportService {
     public record EntryRow(
         Long id, Long goalId, String goalTitle, LocalDate logDate, Instant loggedAt,
         boolean completed, String mood, String note, Integer durationSeconds,
-        String placeName, Double latitude, Double longitude, LocalDateTime createdAt) {}
+        String placeName, Double latitude, Double longitude, LocalDateTime createdAt, String label) {}
 
     public record PlaceRow(String placeName, Double latitude, Double longitude, LocalDateTime recordedAt) {}
 
     public record CategoryRow(String name, String icon, LocalDateTime createdAt) {}
 
+    public record LabelRow(String name, String color, LocalDateTime createdAt) {}
+
     public record NoteRow(String title, String body, boolean pinned, LocalDateTime createdAt, LocalDateTime updatedAt) {}
 
     public record TodoRow(String text, boolean done, LocalDateTime createdAt, Instant completedAt, Instant removedAt,
-                          List<TodoStep> steps, String priority) {}
+                          List<TodoStep> steps, String priority, String label) {}
 
     public record EventRow(
         String title, String notes, LocalDateTime startsAt, LocalDateTime endsAt, boolean allDay,
@@ -139,12 +146,15 @@ public class AccountExportService {
             categories.findByUserOrderByNameAsc(user).stream()
                 .map(c -> new CategoryRow(c.getName(), c.getIcon(), c.getCreatedAt()))
                 .toList(),
+            labels.findList(user).stream()
+                .map(l -> new LabelRow(l.getName(), l.getColor(), l.getCreatedAt()))
+                .toList(),
             notes.findByUserOrderByPinnedDescUpdatedAtDesc(user).stream()
                 .map(n -> new NoteRow(n.getTitle(), n.getBody(), n.isPinned(), n.getCreatedAt(), n.getUpdatedAt()))
                 .toList(),
             todos.findByUserOrderByCreatedAtAsc(user).stream()
                 .map(t -> new TodoRow(t.getText(), t.isDone(), t.getCreatedAt(), t.getCompletedAt(), t.getRemovedAt(),
-                    t.getSteps(), t.getPriority()))
+                    t.getSteps(), t.getPriority(), labelName(t.getLabel())))
                 .toList(),
             events.findByUserOrderByStartsAtAsc(user).stream().map(AccountExportService::event).toList(),
             reports.findByUserOrderByWeekStartDesc(user).stream().map(AccountExportService::report).toList(),
@@ -168,7 +178,13 @@ public class AccountExportService {
         return new EntryRow(
             b.getId(), goal == null ? null : goal.getId(), goal == null ? null : goal.getTitle(),
             b.getLogDate(), b.getLoggedAt(), b.isCompleted(), b.getMood(), b.getNote(),
-            b.getDurationSeconds(), b.getPlaceName(), b.getLatitude(), b.getLongitude(), b.getCreatedAt());
+            b.getDurationSeconds(), b.getPlaceName(), b.getLatitude(), b.getLongitude(), b.getCreatedAt(),
+            labelName(b.getLabel()));
+    }
+
+    /** A row says which label it carries by name, as the labels list above does; null for none. */
+    private static String labelName(Label label) {
+        return label == null ? null : label.getName();
     }
 
     private static EventRow event(PlanEvent e) {

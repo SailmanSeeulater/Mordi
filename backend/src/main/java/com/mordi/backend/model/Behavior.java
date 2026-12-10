@@ -53,6 +53,13 @@ public class Behavior {
     @Column(name = "duration_seconds")
     private Integer durationSeconds;
 
+    // The label its author put on it, or null. Only the author's own label,
+    // and only ever sent to the author: other members of a shared goal see
+    // which days were done, never an entry.
+    @ManyToOne
+    @JoinColumn(name = "label_id")
+    private Label label;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 

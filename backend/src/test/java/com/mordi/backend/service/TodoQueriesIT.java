@@ -5,6 +5,7 @@ import com.mordi.backend.dto.TodoRequest;
 import com.mordi.backend.model.Todo;
 import com.mordi.backend.model.TodoStep;
 import com.mordi.backend.model.User;
+import com.mordi.backend.repository.LabelRepository;
 import com.mordi.backend.repository.TodoRepository;
 import com.mordi.backend.repository.UserRepository;
 import jakarta.persistence.EntityManager;
@@ -41,6 +42,7 @@ class TodoQueriesIT {
 
     @Autowired private UserRepository users;
     @Autowired private TodoRepository todos;
+    @Autowired private LabelRepository labels;
     @Autowired private EntityManager em;
 
     private User sam;
@@ -62,7 +64,8 @@ class TodoQueriesIT {
 
     /** A service whose clock reads the given moment. */
     private TodoService at(String instant) {
-        return new TodoService(todos, users, Clock.fixed(Instant.parse(instant), ZoneId.of("UTC")));
+        return new TodoService(todos, users, new LabelService(labels, users),
+            Clock.fixed(Instant.parse(instant), ZoneId.of("UTC")));
     }
 
     private Todo add(User owner, String text, String when) {

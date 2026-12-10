@@ -16,4 +16,7 @@ public class BehaviorRequest {
     private Integer durationSeconds;
     // Optional: when it happened, if not now (a timer sends its start).
     private java.time.Instant loggedAt;
+    // Optional: one of the person's own labels to put on it. Absent or null
+    // for none.
+    private Long labelId;
 }

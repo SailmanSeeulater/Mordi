@@ -59,7 +59,8 @@ public class GuestFilter extends OncePerRequestFilter {
         "POST /api/locations",
         "POST /api/events",
         "POST /api/events/import",
-        "POST /api/categories");
+        "POST /api/categories",
+        "POST /api/labels");
 
     private static final AntPathMatcher MATCHER = new AntPathMatcher();
 

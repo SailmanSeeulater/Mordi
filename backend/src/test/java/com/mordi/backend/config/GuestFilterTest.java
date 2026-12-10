@@ -105,6 +105,23 @@ class GuestFilterTest {
     }
 
     @Test
+    void aLabelCountsTowardTheCapLikeAnythingElseMade() throws Exception {
+        signedInAs(GUEST, true);
+        when(users.countItems(7L)).thenReturn(499L);
+        assertThat(run("POST", "/api/labels").passed()).isTrue();
+
+        when(users.countItems(7L)).thenReturn(500L);
+        Outcome full = run("POST", "/api/labels");
+        assertThat(full.passed()).isFalse();
+        assertThat(full.response().getContentAsString()).contains("\"guest\":\"full\"");
+        // Putting a label on something, renaming one and deleting one make nothing new.
+        assertThat(run("PUT", "/api/behaviors/4/label").passed()).isTrue();
+        assertThat(run("PUT", "/api/todos/4/label").passed()).isTrue();
+        assertThat(run("PUT", "/api/labels/4").passed()).isTrue();
+        assertThat(run("DELETE", "/api/labels/4").passed()).isTrue();
+    }
+
+    @Test
     void editingAndDeletingAtTheCapStillWork() throws Exception {
         signedInAs(GUEST, true);
         assertThat(run("PUT", "/api/todos/4").passed()).isTrue();

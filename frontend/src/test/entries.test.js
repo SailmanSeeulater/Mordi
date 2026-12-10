@@ -56,6 +56,7 @@ describe('restoreRequest', () => {
       placeName: 'Park',
       durationSeconds: 1800,
       loggedAt: '2026-09-16T07:30:00Z',
+      label: { id: 12, name: 'Work', color: 'blue' },
     };
     expect(restoreRequest(entry)).toEqual({
       goalId: 1,
@@ -68,6 +69,7 @@ describe('restoreRequest', () => {
       placeName: 'Park',
       durationSeconds: 1800,
       loggedAt: '2026-09-16T07:30:00Z',
+      labelId: 12,
     });
   });
 
@@ -83,6 +85,7 @@ describe('restoreRequest', () => {
       placeName: null,
       durationSeconds: null,
       loggedAt: null,
+      labelId: null,
     });
   });
 });

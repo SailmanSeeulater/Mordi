@@ -20,8 +20,8 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * Everything the person owns goes with them, by the database's own cascades:
  * goals, entries, places, notes, to-dos, events, reports, sessions, push
- * subscriptions, their own categories, and what they wrote in shared-goal
- * threads. The one thing
+ * subscriptions, their own categories and labels, and what they wrote in
+ * shared-goal threads. The one thing
  * that outlives them is a shared goal other people are still in: it passes to
  * whoever joined it first, so their entries and their thread carry on.
  */

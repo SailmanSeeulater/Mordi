@@ -3,6 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import History from '../pages/History';
+import { resetLabelsCache } from '../hooks/useLabels';
 import client from '../api/client';
 
 vi.mock('../api/client', () => ({
@@ -93,5 +94,24 @@ describe('History', () => {
     expect(client.delete).toHaveBeenCalledWith('/api/todos/12/history');
     expect(screen.queryByText('Fix the bike')).not.toBeInTheDocument();
     expect(screen.getByText('Book the dentist')).toBeInTheDocument();
+  });
+
+  it('shows the label a to-do carried, to read only, as the label reads now', async () => {
+    const work = { id: 12, name: 'Work', color: 'blue' };
+    resetLabelsCache();
+    client.get.mockImplementation((url) => {
+      if (url === '/api/labels') return Promise.resolve({ data: [{ ...work, name: 'Job' }] });
+      if (url === '/api/todos/history') {
+        return Promise.resolve({ data: { items: [{ ...done, label: work }, removed], hasMore: false } });
+      }
+      return Promise.resolve({ data: [] });
+    });
+    renderAt('/history?show=todos');
+
+    const doneRow = (await screen.findByText('Book the dentist')).closest('li');
+    const pill = await within(doneRow).findByText('Job');
+    expect(pill).toHaveClass('label-pill');
+    expect(pill.closest('button')).toBeNull();
+    expect(screen.getByText('Fix the bike').closest('li').querySelector('.label-pill')).toBeNull();
   });
 });

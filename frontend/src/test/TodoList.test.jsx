@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import TodoList from '../components/TodoList';
+import { resetLabelsCache } from '../hooks/useLabels';
 import client from '../api/client';
 
 vi.mock('../api/client', () => ({
@@ -318,5 +319,128 @@ describe('TodoList editing', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t save that change. Try again.');
     expect(screen.getByRole('checkbox', { name: 'Buy new running shoes' })).toBeInTheDocument();
+  });
+});
+
+describe('TodoList labels', () => {
+  const work = { id: 12, name: 'Work', color: 'blue' };
+  const health = { id: 3, name: 'Health', color: 'green' };
+  const dentist = { ...shoes, id: 9, text: 'Book the dentist', createdAt: '2026-11-19T11:00:00', priority: 'high', label: health };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    resetLabelsCache();
+    client.get.mockImplementation((url) =>
+      Promise.resolve({ data: url === '/api/labels' ? [work, health] : [shoes, dentist] }),
+    );
+    client.put.mockImplementation((url, body) => Promise.resolve({ data: body }));
+  });
+
+  const row = (text) => screen.getByRole('checkbox', { name: new RegExp(text) }).closest('.todo__row');
+
+  it('shows a to-do’s label as a pill beside its priority tag, and none on a to-do without one', async () => {
+    render(<TodoList />);
+
+    const pill = await screen.findByRole('button', { name: 'Label for Book the dentist: Health' });
+    expect(within(pill).getByText('Health')).toHaveClass('label-pill');
+    // Straight before the priority tag in the row, and never the tag's own look.
+    const tag = screen.getByRole('button', { name: 'Priority for Book the dentist: High' });
+    expect(pill.nextElementSibling).toBe(tag);
+    expect(within(pill).getByText('Health')).not.toHaveClass('todo__tag');
+    expect(within(row('Buy new running shoes')).queryByRole('button', { name: /^Label for/ })).not.toBeInTheDocument();
+    // The words stay the to-do's name: the pill is not part of the checkbox.
+    expect(screen.getByRole('checkbox', { name: 'Book the dentist' })).toBeInTheDocument();
+  });
+
+  it('adds Label… to the row’s menu, which opens the picker and sets the label', async () => {
+    render(<TodoList />);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Priority for Buy new running shoes: None' }));
+    const menu = screen.getByRole('menu', { name: 'Buy new running shoes' });
+    expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Label…', 'Edit']);
+    await userEvent.click(within(menu).getByRole('menuitem', { name: 'Label…' }));
+
+    const picker = await screen.findByRole('menu', { name: 'Label for Buy new running shoes' });
+    expect(screen.queryByRole('menu', { name: 'Buy new running shoes' })).not.toBeInTheDocument();
+    await userEvent.click(within(picker).getByRole('menuitemradio', { name: 'Work' }));
+
+    expect(client.put).toHaveBeenCalledTimes(1);
+    expect(client.put).toHaveBeenCalledWith('/api/todos/8/label', { labelId: 12 });
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Label for Buy new running shoes: Work' })).toHaveTextContent('Work');
+    // Focus comes back to the button the menu hung from.
+    expect(screen.getByRole('button', { name: 'Priority for Buy new running shoes: None' })).toHaveFocus();
+  });
+
+  it('changes the label from its pill, and takes it off with None', async () => {
+    render(<TodoList />);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Label for Book the dentist: Health' }));
+    const picker = await screen.findByRole('menu', { name: 'Label for Book the dentist' });
+    expect(within(picker).getByRole('menuitemradio', { name: 'Health' })).toHaveAttribute('aria-checked', 'true');
+    await userEvent.click(within(picker).getByRole('menuitemradio', { name: 'Work' }));
+    expect(client.put).toHaveBeenLastCalledWith('/api/todos/9/label', { labelId: 12 });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Label for Book the dentist: Work' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'None' }));
+    expect(client.put).toHaveBeenLastCalledWith('/api/todos/9/label', { labelId: null });
+    expect(screen.queryByRole('button', { name: /^Label for Book the dentist/ })).not.toBeInTheDocument();
+    // The priority tag is untouched by any of it.
+    expect(screen.getByRole('button', { name: 'Priority for Book the dentist: High' })).toBeInTheDocument();
+  });
+
+  it('picking the label it already has sends nothing', async () => {
+    render(<TodoList />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Label for Book the dentist: Health' }));
+    await userEvent.keyboard('{Enter}');
+    expect(client.put).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Label for Book the dentist: Health' })).toHaveFocus();
+  });
+
+  it('puts the label back and says so when it cannot be saved', async () => {
+    client.put.mockRejectedValue(new Error('offline'));
+    render(<TodoList />);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Label for Book the dentist: Health' }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Work' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t change the label. Try again.');
+    expect(screen.getByRole('button', { name: 'Label for Book the dentist: Health' })).toBeInTheDocument();
+  });
+
+  it('shows a label as it reads now, and drops one that was deleted', async () => {
+    client.get.mockImplementation((url) =>
+      Promise.resolve({
+        data:
+          url === '/api/labels'
+            ? [{ id: 3, name: 'Body', color: 'red' }]
+            : [dentist, { ...shoes, label: { id: 99, name: 'Gone', color: 'gray' } }],
+      }),
+    );
+    render(<TodoList />);
+
+    expect(await screen.findByRole('button', { name: 'Label for Book the dentist: Body' })).toBeInTheDocument();
+    expect(screen.queryByText('Health')).not.toBeInTheDocument();
+    expect(screen.queryByText('Gone')).not.toBeInTheDocument();
+  });
+
+  it('keeps the label on a finished to-do', async () => {
+    client.get.mockImplementation((url) =>
+      Promise.resolve({ data: url === '/api/labels' ? [work, health] : [{ ...dentist, done: true }] }),
+    );
+    render(<TodoList />);
+    expect(await screen.findByRole('button', { name: 'Label for Book the dentist: Health' })).toBeInTheDocument();
+  });
+
+  it('closes the picker when the tag it hangs from is pressed again', async () => {
+    render(<TodoList />);
+    const tag = await screen.findByRole('button', { name: 'Priority for Buy new running shoes: None' });
+    await userEvent.click(tag);
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Label…' }));
+    await screen.findByRole('menu', { name: 'Label for Buy new running shoes' });
+
+    await userEvent.click(tag);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 });

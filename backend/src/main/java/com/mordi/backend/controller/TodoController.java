@@ -1,5 +1,6 @@
 package com.mordi.backend.controller;
 
+import com.mordi.backend.dto.LabelChoice;
 import com.mordi.backend.dto.TodoHistoryPage;
 import com.mordi.backend.dto.TodoRequest;
 import com.mordi.backend.model.Todo;
@@ -38,6 +39,15 @@ public class TodoController {
             @PathVariable Long id,
             @RequestBody TodoRequest request) {
         return ResponseEntity.ok(todoService.updateTodo(email, id, request));
+    }
+
+    /** Sets the to-do's label to one of the person's own, or takes it off with a null id. */
+    @PutMapping("/{id}/label")
+    public ResponseEntity<Todo> setLabel(
+            @AuthenticationPrincipal String email,
+            @PathVariable Long id,
+            @RequestBody LabelChoice choice) {
+        return ResponseEntity.ok(todoService.setLabel(email, id, choice));
     }
 
     /** What was finished on these days, cleared from the list or not: Lately and the week report. */

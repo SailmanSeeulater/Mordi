@@ -90,7 +90,8 @@ the picker's list and the CSS blocks ever disagree.
 Corners: `--r-pass` 14px (the week card, goal passes, dialogs), `--r-panel`
 10px, `--r-control` 8px (buttons, inputs), `--r-chip` 6px (mood and category
 chips, segments). `--r-pill` only on things that are genuinely circular: rings,
-dots, the colour chip.
+dots, the colour chip, and the two small tags a row can carry (a to-do's
+priority and a label's pill), which are capsules.
 
 Elevation: `--lift-1/2/3`, each an offset plus a soft blur tinted by the ink,
 paired with `--edge`, a 1px inset hairline. No lit top edge, no inner highlight.
@@ -130,9 +131,10 @@ outright and shows every revealed block in its final position.
 ## Components
 
 **Focused first, grown with use.** A new browser starts *Focused*: goal rings,
-the week card and Lately, with a rail of Today, Goals, Report and Settings.
-Everything else is a module (`lib/modules.js`): Calendar, To do, Timer, Notes,
-Activity, Clock & weather, Places, Together, History. The dashboard ends with
+the week card, the Entry field and Lately, with a rail of Today, Goals, Report
+and Settings. Everything else is a module (`lib/modules.js`): Entry (on from
+the start), Calendar, To do, Timer, Notes, Activity, Clock & weather, Places,
+Together, History. The dashboard ends with
 "Add to this page", a list (not a card grid) of what is not on yet, which goes
 away when nothing is left. Together, History and Activity turn themselves on
 when there is something to show. A browser with two weeks or more of logging
@@ -171,7 +173,8 @@ are on always shows in the rail, whatever the modules say.
   right). Start, pause, resume, finish, then save or discard. Lives under To do
   in the side card. Stored as timestamps (`accumulatedMs`, `resumedAt`), so it
   survives reloads and sleeping tabs. No discard while on the clock. Its
-  two state colours are the only fixed colours outside the theme tokens: `--go`
+  two state colours and the nine label colours are the only fixed colours
+  outside the theme tokens: `--go`
   (#2f9e55, running) and `--pause` (#d9861a, paused), the same in every theme
   so a running timer always reads the same, and each mixed 50/50 with the ink
   for its label so it clears 4.5:1 on all twenty-six themes.
@@ -226,6 +229,26 @@ are on always shows in the rail, whatever the modules say.
   the map, and all four travel modes asked at once so each shows its time.
 - **To do + Lately** — one card: one-line to-dos above (Enter to add, tick,
   clear done), the entry feed below, grouped by day with a gap between days.
+- **Entry** — a card of its own at the top of that column (before To do on a
+  phone): the heading and one field, styled as the to-do add field, no Add
+  button. Enter saves, the field clears and keeps focus. The placeholder is one
+  of fifty phrases picked by the clock (`lib/entryPrompts.js`), the same for a
+  whole half hour and the same in the Mac and iPhone apps. Two quiet icon
+  buttons sit inside the field at its start: a stopwatch ("Time this", only
+  while the Timer is on the page with nothing on its clock) and a tag that
+  opens the label picker and becomes the chosen label's pill.
+- **Labels** — a pill the shape and size of the priority tag, in the label's
+  own colour: the colour at 16% over whatever it sits on, and for the words
+  the colour mixed 44% toward black on a light theme, 45% toward white on a
+  dark one (`light-dark()`, from each theme's `color-scheme`), which clears
+  4.5:1 for all nine colours on all twenty-six themes, on a card and on the
+  ground; `scripts/check-theme-contrast.mjs` checks every pair. Never the
+  accent, so it cannot be mistaken for a priority. The nine colours are fixed
+  values in `lib/labels.js`, shared with the Mac app. The picker is the
+  priority menu's popover (`hooks/usePopover.js`: portalled into the themed
+  root, placed from its button): the labels with a dot and a tick on the one in
+  use, None, a rule, "New label…", which turns the same panel into a name
+  field and a radio group of nine round swatches.
 - **Dialogs** — centred on desktop, bottom sheets under 860px, focus trap,
   scroll lock, Escape, focus restored. The landing page's Sign in / Create
   account uses the same dialog, fields and segmented switch as the app.

@@ -1,5 +1,6 @@
 package com.mordi.backend.service;
 
+import com.mordi.backend.dto.LabelChoice;
 import com.mordi.backend.dto.TodoHistoryPage;
 import com.mordi.backend.dto.TodoRequest;
 import com.mordi.backend.exception.TodoNotFoundException;
@@ -55,16 +56,18 @@ public class TodoService {
 
     private final TodoRepository todoRepository;
     private final UserRepository userRepository;
+    private final LabelService labelService;
     private final Clock clock;
 
     @Autowired
-    public TodoService(TodoRepository todoRepository, UserRepository userRepository) {
-        this(todoRepository, userRepository, Clock.systemDefaultZone());
+    public TodoService(TodoRepository todoRepository, UserRepository userRepository, LabelService labelService) {
+        this(todoRepository, userRepository, labelService, Clock.systemDefaultZone());
     }
 
-    TodoService(TodoRepository todoRepository, UserRepository userRepository, Clock clock) {
+    TodoService(TodoRepository todoRepository, UserRepository userRepository, LabelService labelService, Clock clock) {
         this.todoRepository = todoRepository;
         this.userRepository = userRepository;
+        this.labelService = labelService;
         this.clock = clock;
     }
 
@@ -130,6 +133,18 @@ public class TodoService {
                 todo.setCompletedOn(null);
             }
         }
+        return todoRepository.save(todo);
+    }
+
+    /**
+     * Puts one of the person's own labels on the to-do, or takes the label
+     * off (no id). Its own request rather than a field of the update above,
+     * where an absent field means "leave it alone" and could not say "none".
+     */
+    public Todo setLabel(String email, Long id, LabelChoice choice) {
+        Todo todo = findOwnedTodo(email, id);
+        Long labelId = choice == null ? null : choice.labelId();
+        todo.setLabel(labelId == null ? null : labelService.owned(todo.getUser(), labelId));
         return todoRepository.save(todo);
     }
 

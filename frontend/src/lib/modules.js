@@ -4,9 +4,10 @@ import { useSyncExternalStore } from 'react';
  * What the app shows, grown with use.
  *
  * A new account starts focused: the goal rings, the week, and what was
- * logged, which is the whole loop of the product. Everything else is a
- * module the person adds when they want it, or that turns itself on once
- * there is something for it to show. Someone with weeks of history starts
+ * logged, which is the whole loop of the product, with the Entry field for
+ * logging it in one line. Everything else is a module the person adds when
+ * they want it, or that turns itself on once there is something for it to
+ * show. Someone with weeks of history starts
  * with everything, exactly as before.
  *
  * Kept per browser, like the theme and the block order.
@@ -22,6 +23,7 @@ import { useSyncExternalStore } from 'react';
 const MAPS_CONFIGURED = Boolean(import.meta.env.VITE_GOOGLE_MAPS_API_KEY);
 
 export const MODULES = [
+  { id: 'entry', label: 'Entry', blurb: 'Write down what you just did, in one line.', block: true },
   { id: 'plan', label: 'Calendar', blurb: 'Plan the day in blocks, then mark each done or skipped.', page: '/calendar', block: true },
   { id: 'todo', label: 'To do', blurb: 'One-line to-dos, beside what you logged.', block: true },
   { id: 'timer', label: 'Timer', blurb: 'Time a session and save it as an entry.', block: true },
@@ -44,12 +46,31 @@ const UNAVAILABLE = new Set(MODULES.filter((m) => m.unavailable).map((m) => m.id
 const KEY = 'mordi-modules';
 const EVENT = 'mordi:modules';
 
+/**
+ * Set to "1" once this browser has had the Entry field put in front of it,
+ * or has saved a choice of its own since Entry existed. The Mac app keeps
+ * the same marker under the same name.
+ *
+ * Entry arrived after people had already chosen their modules. Someone in
+ * focused mode would never have met it, so the first time their saved choice
+ * is read without it, it is switched on for them, once. The marker is what
+ * makes it once: after that, switching Entry off in Settings sticks.
+ */
+export const ENTRY_INTRODUCED_KEY = 'mordi-entry-introduced';
+
+function markEntryIntroduced() {
+  try {
+    localStorage.setItem(ENTRY_INTRODUCED_KEY, '1');
+  } catch {
+    // Storage blocked: there is no saved choice to introduce it to either.
+  }
+}
+
 /** Days with something logged before a new browser starts with everything on. */
 export const ESTABLISHED_DAYS = 14;
 
-function read() {
+function parse(raw) {
   try {
-    const raw = localStorage.getItem(KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (parsed?.mode !== 'focused' && parsed?.mode !== 'everything') return null;
@@ -59,24 +80,58 @@ function read() {
   }
 }
 
+/**
+ * The saved choice as stored, with Entry switched on the one time it is due
+ * (see ENTRY_INTRODUCED_KEY). Returns the choice and the text now in
+ * storage, which the introduction rewrites.
+ */
+function read(raw) {
+  const prefs = parse(raw);
+  if (!prefs || prefs.mode !== 'focused' || prefs.on.includes('entry')) return { prefs, raw };
+  try {
+    if (localStorage.getItem(ENTRY_INTRODUCED_KEY) !== null) return { prefs, raw };
+    const introduced = { mode: 'focused', on: ['entry', ...prefs.on] };
+    const next = JSON.stringify(introduced);
+    localStorage.setItem(KEY, next);
+    localStorage.setItem(ENTRY_INTRODUCED_KEY, '1');
+    // No event: this runs while the choice is being read, and whoever is
+    // reading it gets the new one back.
+    return { prefs: introduced, raw: next };
+  } catch {
+    return { prefs, raw };
+  }
+}
+
 // useSyncExternalStore needs the same object back until something changes.
+// "Something" is the stored text and whether the marker is there: both
+// decide what a read gives.
 let cache;
 let cacheRaw;
+let cacheMarked;
 function snapshot() {
   let raw = null;
+  let marked = true;
   try {
     raw = localStorage.getItem(KEY);
+    marked = localStorage.getItem(ENTRY_INTRODUCED_KEY) !== null;
   } catch {
     // Blocked storage: behave as undecided.
   }
-  if (raw !== cacheRaw) {
-    cacheRaw = raw;
-    cache = read();
+  if (raw !== cacheRaw || marked !== cacheMarked) {
+    const now = read(raw);
+    cacheRaw = now.raw;
+    // An introduction just made leaves the marker behind it.
+    cacheMarked = marked || now.raw !== raw;
+    cache = now.prefs;
   }
   return cache;
 }
 
 function write(prefs) {
+  // A choice saved from now on was made with Entry there to choose: it is
+  // never switched on over it. This is also what marks a new account, whose
+  // first choice is saved here.
+  markEntryIntroduced();
   try {
     localStorage.setItem(KEY, JSON.stringify(prefs));
   } catch {
@@ -109,12 +164,15 @@ export function isOn(prefs, id) {
   return !prefs || prefs.mode === 'everything' || prefs.on.includes(id);
 }
 
+/** What a focused page starts with: the Entry field, and nothing else to add. */
+const FOCUSED_START = ['entry'];
+
 /** Focused for a new account; everything for one with weeks of logging. */
 export function initialPrefs(behaviors) {
   const days = new Set(behaviors.map((b) => b.logDate));
   return days.size >= ESTABLISHED_DAYS
     ? { mode: 'everything', on: [...MODULE_IDS] }
-    : { mode: 'focused', on: [] };
+    : { mode: 'focused', on: [...FOCUSED_START] };
 }
 
 export function savePrefs(prefs) {

@@ -4,12 +4,14 @@ import com.mordi.backend.model.Behavior;
 import com.mordi.backend.model.CalendarFeed;
 import com.mordi.backend.model.Goal;
 import com.mordi.backend.model.GoalMember;
+import com.mordi.backend.model.Label;
 import com.mordi.backend.model.PlanEvent;
 import com.mordi.backend.model.User;
 import com.mordi.backend.repository.BehaviorRepository;
 import com.mordi.backend.repository.CalendarFeedRepository;
 import com.mordi.backend.repository.GoalMemberRepository;
 import com.mordi.backend.repository.GoalRepository;
+import com.mordi.backend.repository.LabelRepository;
 import com.mordi.backend.repository.PlanEventRepository;
 import com.mordi.backend.repository.UserRepository;
 import jakarta.persistence.EntityManager;
@@ -46,6 +48,7 @@ class AccountDeletionIT {
     @Autowired private GoalRepository goals;
     @Autowired private GoalMemberRepository members;
     @Autowired private BehaviorRepository behaviors;
+    @Autowired private LabelRepository labels;
     @Autowired private CalendarFeedRepository feeds;
     @Autowired private PlanEventRepository planEvents;
     @Autowired private EntityManager em;
@@ -158,6 +161,36 @@ class AccountDeletionIT {
         assertThat(goals.findById(run.getId())).isEmpty();
         Behavior survivor = behaviors.findById(alexRun.getId()).orElseThrow();
         assertThat(survivor.getGoal()).isNull();
+    }
+
+    @Test
+    void labelsGoWithTheirOwnerAndNobodyElsesAreTouched() {
+        // V27: labels cascade from users, and the rows that carried one go in
+        // the same delete, so neither blocks the other.
+        Label samsWork = label(sam, "Work");
+        Behavior samEntry = entry(sam, goal(sam, "Solo"));
+        samEntry.setLabel(samsWork);
+        Label alexsWork = label(alex, "Work");
+        Behavior alexEntry = entry(alex, goal(alex, "Alex's own"));
+        alexEntry.setLabel(alexsWork);
+        em.flush();
+
+        service.delete(sam.getEmail(), "password-Sam");
+        em.flush();
+        em.clear();
+
+        assertThat(count("select count(*) from labels where user_id = ?1", sam.getId())).isZero();
+        assertThat(count("select count(*) from behaviors where user_id = ?1", sam.getId())).isZero();
+        assertThat(labels.findById(alexsWork.getId())).isPresent();
+        assertThat(behaviors.findById(alexEntry.getId()).orElseThrow().getLabel().getId()).isEqualTo(alexsWork.getId());
+    }
+
+    private Label label(User owner, String name) {
+        Label label = new Label();
+        label.setUser(owner);
+        label.setName(name);
+        label.setColor("blue");
+        return labels.save(label);
     }
 
     @Test
