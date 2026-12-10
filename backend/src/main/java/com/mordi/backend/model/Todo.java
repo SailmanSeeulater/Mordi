@@ -65,6 +65,12 @@ public class Todo {
     @Column(length = 8)
     private String priority;
 
+    // The label the person put on it, one of their own, or null. Sent whole
+    // ({id, name, color}) wherever the to-do is.
+    @ManyToOne
+    @JoinColumn(name = "label_id")
+    private Label label;
+
     @PrePersist
     protected void onCreate() {
         if (createdAt == null) {

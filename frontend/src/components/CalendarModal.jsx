@@ -3,6 +3,9 @@ import client from '../api/client';
 import Modal from './Modal';
 import { addDays, addMonths, monthGrid, startOfMonth, startOfWeek, toIsoDate } from '../pages/dashboardData';
 import { entryName } from '../lib/entries';
+import { currentLabel } from '../lib/labels';
+import useLabels from '../hooks/useLabels';
+import LabelPill from './LabelPill';
 import { plannedGoalsOn } from '../lib/plannedDays';
 import { weekdayLabels, useWeekStart } from '../lib/weekStart';
 import './calendar.css';
@@ -55,6 +58,10 @@ export default function CalendarModal({
   // Entries taken out while the dialog is open, by id: 'removing', 'removed'
   // (its Undo showing in its place) or 'restoring'.
   const [removal, setRemoval] = useState(() => new Map());
+  // The person's labels once loaded, so an entry's pill reads as the label
+  // does now; until then each entry shows the copy it came with.
+  const labelList = useLabels();
+  const labels = labelList.loadState === 'ready' ? labelList.labels : null;
   const [removeError, setRemoveError] = useState('');
   // The entry whose button should take focus once it renders: the Undo after
   // a Remove, the Remove after an Undo, so focus never drops to the page.
@@ -300,12 +307,14 @@ export default function CalendarModal({
                     </li>
                   );
                 }
+                const label = currentLabel(entry.label, labels);
                 return (
                   <li className="cal__entry" key={entry.id}>
                     <div className="cal__entry-top">
                       <span className="cal__entry-goal">
                         {entry.goal ? entry.goal.title : 'No goal'}
                       </span>
+                      {label && <LabelPill label={label} />}
                       {entry.mood && (
                         <span className={`mood mood--${MOOD_TONE[entry.mood] ?? 'flat'}`}>
                           {capitalize(entry.mood)}

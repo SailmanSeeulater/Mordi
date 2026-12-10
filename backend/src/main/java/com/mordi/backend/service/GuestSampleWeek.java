@@ -2,12 +2,14 @@ package com.mordi.backend.service;
 
 import com.mordi.backend.model.Behavior;
 import com.mordi.backend.model.Goal;
+import com.mordi.backend.model.Label;
 import com.mordi.backend.model.Note;
 import com.mordi.backend.model.Todo;
 import com.mordi.backend.model.TodoStep;
 import com.mordi.backend.model.User;
 import com.mordi.backend.repository.BehaviorRepository;
 import com.mordi.backend.repository.GoalRepository;
+import com.mordi.backend.repository.LabelRepository;
 import com.mordi.backend.repository.NoteRepository;
 import com.mordi.backend.repository.TodoRepository;
 import java.time.DayOfWeek;
@@ -27,7 +29,9 @@ import org.springframework.stereotype.Component;
  *
  * Every figure is illustrative, and the pinned note says so. The pattern is
  * fixed rather than random, so every guest sees the same believable week:
- * mostly on pace, one goal behind, a miss here and there.
+ * mostly on pace, one goal behind, a miss here and there. Two labels come
+ * with it, on the runs and on a couple of to-dos, so Lately and the list show
+ * what a label looks like.
  */
 @Component
 @RequiredArgsConstructor
@@ -41,6 +45,7 @@ public class GuestSampleWeek {
     private final BehaviorRepository behaviors;
     private final TodoRepository todos;
     private final NoteRepository notes;
+    private final LabelRepository labels;
 
     private record Habit(String title, String category, int target, Short plannedDays,
                          String note, boolean[] week) {}
@@ -76,6 +81,9 @@ public class GuestSampleWeek {
         }
         goals.saveAll(made);
 
+        Label health = labels.save(label(user, "Health", "green"));
+        Label errands = labels.save(label(user, "Errands", "blue"));
+
         List<Behavior> entries = new ArrayList<>();
         for (int back = DAYS_BACK; back >= 1; back--) {
             LocalDate day = today.minusDays(back);
@@ -95,6 +103,10 @@ public class GuestSampleWeek {
                 entry.setMood(MOODS[(back + i) % MOODS.length]);
                 entry.setLogDate(day);
                 entry.setLoggedAt(day.atTime(LocalTime.of(19 + i % 3, 15)).atZone(zone).toInstant());
+                // The runs carry a label; the rest show an entry without one.
+                if (i == 0) {
+                    entry.setLabel(health);
+                }
                 entries.add(entry);
             }
         }
@@ -105,9 +117,9 @@ public class GuestSampleWeek {
                 new TodoStep("s1", "Pick a trail", true),
                 new TodoStep("s2", "Check the weather", false),
                 new TodoStep("s3", "Pack snacks", false))),
-            todo(user, "Book a dentist appointment", List.of()),
+            labelled(todo(user, "Book a dentist appointment", List.of()), health),
             todo(user, "Call grandma", List.of()),
-            finished(user, "Renew library card", today.minusDays(2), zone),
+            labelled(finished(user, "Renew library card", today.minusDays(2), zone), errands),
             finished(user, "Fix the bike tyre", today.minusDays(5), zone)));
 
         Note note = new Note();
@@ -115,7 +127,7 @@ public class GuestSampleWeek {
         note.setTitle("Welcome to Mordi");
         note.setBody("""
             Everything here is **sample data** so you can look around: \
-            the goals, the past two weeks of entries, the to-dos and this note.
+            the goals, the past two weeks of entries, the to-dos, the labels and this note.
 
             Change any of it, or log something for today and watch the week fill in.
 
@@ -123,6 +135,19 @@ public class GuestSampleWeek {
             to keep what you make.""");
         note.setPinned(true);
         notes.save(note);
+    }
+
+    private static Label label(User user, String name, String color) {
+        Label label = new Label();
+        label.setUser(user);
+        label.setName(name);
+        label.setColor(color);
+        return label;
+    }
+
+    private static Todo labelled(Todo todo, Label label) {
+        todo.setLabel(label);
+        return todo;
     }
 
     private static Todo todo(User user, String text, List<TodoStep> steps) {

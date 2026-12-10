@@ -3,6 +3,9 @@ import client from '../api/client';
 import { toIsoDate } from '../pages/dashboardData';
 import { doneOnDay } from '../lib/entries';
 import { goalIcon } from '../lib/categories';
+import { currentLabel } from '../lib/labels';
+import useLabels from '../hooks/useLabels';
+import { LabelField } from './LabelPicker';
 import Select from './Select';
 import MoodPicker from './MoodPicker';
 import PlaceField from './PlaceField';
@@ -22,6 +25,9 @@ const dayLabel = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'l
  * `logDate` ("YYYY-MM-DD") logs an earlier day instead, as the calendar does
  * from a planned goal's chip. Without it the form logs today.
  *
+ * A label is optional: the same picker as everywhere else, and the entry is
+ * saved carrying it.
+ *
  * `onSaved` is given the saved entry, so the page can offer to undo it.
  */
 export default function LogEntryForm({ goals, behaviors = [], initialGoalId = '', logDate = null, onSaved, onCancel }) {
@@ -34,6 +40,10 @@ export default function LogEntryForm({ goals, behaviors = [], initialGoalId = ''
   const [place, setPlace] = useState(
     initialGoal?.placeName ? { placeName: initialGoal.placeName } : null,
   );
+  // The label picked for this entry, or null; shown as the list has it now.
+  const { labels, loadState: labelsState } = useLabels();
+  const [picked, setPicked] = useState(null);
+  const label = currentLabel(picked, labelsState === 'ready' ? labels : null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const todayIso = toIsoDate(new Date());
@@ -66,6 +76,7 @@ export default function LogEntryForm({ goals, behaviors = [], initialGoalId = ''
         latitude: place?.latitude ?? null,
         longitude: place?.longitude ?? null,
         placeName: place?.placeName || null,
+        labelId: label?.id ?? null,
       });
       onSaved(res.data);
     } catch {
@@ -111,6 +122,13 @@ export default function LogEntryForm({ goals, behaviors = [], initialGoalId = ''
       </div>
 
       <PlaceField id="log-place-label" label="Where" value={place} onChange={setPlace} />
+
+      <div className="app-field">
+        <span className="app-field__label" id="log-label-label">
+          Label
+        </span>
+        <LabelField id="log-label" label={label} onPick={setPicked} labelledBy="log-label-label" />
+      </div>
 
       <div className="app-field">
         <span className="app-field__label" id="log-outcome-label">

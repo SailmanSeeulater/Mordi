@@ -1,6 +1,7 @@
 package com.mordi.backend.service;
 
 import com.mordi.backend.dto.BehaviorRequest;
+import com.mordi.backend.dto.LabelChoice;
 import com.mordi.backend.dto.PlaceSummary;
 import com.mordi.backend.exception.BehaviorNotFoundException;
 import com.mordi.backend.model.Behavior;
@@ -24,6 +25,7 @@ public class BehaviorService {
     private final UserRepository userRepository;
     private final LocationRepository locationRepository;
     private final GoalAccess goalAccess;
+    private final LabelService labelService;
 
     public Behavior logBehavior(String email, BehaviorRequest request) {
         User user = userRepository.findByEmail(email)
@@ -51,6 +53,11 @@ public class BehaviorService {
         behavior.setLongitude(request.getLongitude());
         behavior.setDurationSeconds(validDuration(request.getDurationSeconds()));
         behavior.setLoggedAt(validLoggedAt(request.getLoggedAt()));
+        // One of the person's own labels, or none. Someone else's is refused
+        // before anything is saved.
+        if (request.getLabelId() != null) {
+            behavior.setLabel(labelService.owned(user, request.getLabelId()));
+        }
 
         Behavior saved = behaviorRepository.save(behavior);
 
@@ -110,6 +117,22 @@ public class BehaviorService {
         Behavior behavior = behaviorRepository.findByIdAndUser(id, user)
                     .orElseThrow(BehaviorNotFoundException::new);
         behaviorRepository.delete(behavior);
+    }
+
+    /**
+     * Puts one of the person's own labels on one of their own entries, or
+     * takes the label off (no id). Only the entry's author can: an entry
+     * someone else logged against a shared goal is not found here, like one
+     * that does not exist.
+     */
+    public Behavior setLabel(String email, Long id, LabelChoice choice) {
+        User user = userRepository.findByEmail(email)
+                    .orElseThrow(() -> new RuntimeException("User not found"));
+        Behavior behavior = behaviorRepository.findByIdAndUser(id, user)
+                    .orElseThrow(BehaviorNotFoundException::new);
+        Long labelId = choice == null ? null : choice.labelId();
+        behavior.setLabel(labelId == null ? null : labelService.owned(user, labelId));
+        return behaviorRepository.save(behavior);
     }
 
     /** Every named place the person has logged from, most visited first. */

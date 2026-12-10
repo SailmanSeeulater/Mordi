@@ -9,6 +9,7 @@ import ThemeGrid from '../components/ThemeGrid';
 import CustomThemeEditor from '../components/CustomThemeEditor';
 import RemindersSettings from '../components/RemindersSettings';
 import LayoutSettings from '../components/LayoutSettings';
+import LabelsSettings from '../components/LabelsSettings';
 import ChangePasswordForm from '../components/ChangePasswordForm';
 import DeleteAccount from '../components/DeleteAccount';
 import GuestLocked from '../components/GuestLocked';
@@ -145,6 +146,8 @@ export default function Settings() {
         </section>
 
         <CustomThemeEditor />
+
+        <LabelsSettings />
 
         {guest ? (
           <section className="app-panel" aria-labelledby="set-reminders">

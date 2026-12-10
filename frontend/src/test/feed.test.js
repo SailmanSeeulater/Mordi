@@ -12,7 +12,13 @@ describe('todoFeedItem', () => {
       logDate: '2026-10-05',
       loggedAt: '2026-10-05T21:30:00Z',
       note: 'Todo 7',
+      label: null,
     });
+  });
+
+  it('carries the to-do’s label into the feed', () => {
+    const work = { id: 12, name: 'Work', color: 'blue' };
+    expect(todoFeedItem({ ...todo(7, '2026-10-05', '2026-10-05T21:30:00Z'), label: work }).label).toEqual(work);
   });
 });
 

@@ -15,6 +15,20 @@
 
 export const TIMER_KEY = 'mordi-timer';
 
+/**
+ * Which label the session on the clock will carry when it is saved: the
+ * label's id as plain digits ("12"), or no key at all for none. Kept beside
+ * the session, not inside it: the session's shape is shared with the Mac app
+ * and stays as it is. Removed whenever the timer goes back to idle.
+ */
+export const TIMER_LABEL_KEY = 'mordi-timer-label';
+
+/** The stored label id, or null when there is none or it isn't one. */
+export function readTimerLabel(raw) {
+  if (typeof raw !== 'string' || !/^[1-9]\d{0,15}$/.test(raw)) return null;
+  return Number(raw);
+}
+
 /** Longest session the API accepts, mirrored from BehaviorService. */
 export const MAX_SECONDS = 7 * 24 * 60 * 60;
 

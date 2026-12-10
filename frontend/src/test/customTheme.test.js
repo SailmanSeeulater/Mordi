@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   DEFAULT_CUSTOM_THEMES,
   contrast,
+  customThemeCss,
   deriveTokens,
   hexToHsv,
   hsvToHex,
@@ -46,6 +47,23 @@ describe('custom theme color math', () => {
   it('reads the scheme from the background', () => {
     expect(deriveTokens(DEFAULT_CUSTOM_THEMES[0].colors).scheme).toBe('light');
     expect(deriveTokens(DEFAULT_CUSTOM_THEMES[2].colors).scheme).toBe('dark');
+  });
+
+  it('writes each theme’s rule with its scheme, and with what the build makes of light-dark()', () => {
+    const css = customThemeCss([DEFAULT_CUSTOM_THEMES[0], DEFAULT_CUSTOM_THEMES[2]]);
+    const [light, dark] = css.split('\n\n');
+
+    expect(light).toContain(`[data-theme='${DEFAULT_CUSTOM_THEMES[0].id}'] {`);
+    expect(light).toContain('color-scheme: light;');
+    expect(dark).toContain('color-scheme: dark;');
+    // The built stylesheets read this pair in place of light-dark(). A dark
+    // theme has to turn it over, or it inherits the page's light one and a
+    // label's pill is drawn in its light-theme ink on a dark card.
+    expect(light).toContain('--lightningcss-light: initial;');
+    expect(light).toContain('--lightningcss-dark: ;');
+    expect(dark).toContain('--lightningcss-light: ;');
+    expect(dark).toContain('--lightningcss-dark: initial;');
+    expect(dark).toContain('--color-bg:');
   });
 
   it('ships defaults that pass their own readability checks', () => {

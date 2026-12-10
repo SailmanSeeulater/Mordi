@@ -1,4 +1,5 @@
-// Verifies every theme in src/themes.css meets WCAG AA.
+// Verifies every theme in src/themes.css meets WCAG AA, and that a label's
+// pill reads in each of its nine colours on every theme.
 // Run: node scripts/check-theme-contrast.mjs
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -91,6 +92,45 @@ for (const theme of themes) {
     rows.push(
       `${pass ? 'ok  ' : 'FAIL'} ${theme.name.padEnd(9)} ${label.padEnd(22)} ${ratio.toFixed(2)} (min ${min})`,
     );
+  }
+}
+
+// Label pills. The nine colours are fixed values, the same in every theme
+// (src/lib/labels.js), and the pill's tint and ink are mixed from them in
+// src/components/labels.css. Both are read from those files rather than
+// repeated here, so the check is of what ships. The pill sits on a card
+// (surface) and on a row or field drawn in the ground.
+const labelsJs = readFileSync(join(here, '..', 'src', 'lib', 'labels.js'), 'utf8');
+const labelsCss = readFileSync(join(here, '..', 'src', 'components', 'labels.css'), 'utf8');
+const labelColors = [...labelsJs.matchAll(/^\s+(\w+): '(#[0-9a-f]{6})',$/gim)].map((m) => [m[1], parseColor(m[2])]);
+const share = (pattern, what) => {
+  const found = labelsCss.match(pattern);
+  if (!found) throw new Error(`labels.css: could not find ${what}`);
+  return Number(found[1]) / 100;
+};
+const tint = share(/background: color-mix\(in srgb, var\(--label\) (\d+)%, transparent\)/, 'the pill’s tint');
+const onLight = share(/color-mix\(in srgb, var\(--label\) (\d+)%, #000\)/, 'the pill’s ink on light themes');
+const onDark = share(/color-mix\(in srgb, var\(--label\) (\d+)%, #fff\)/, 'the pill’s ink on dark themes');
+if (labelColors.length !== 9) {
+  console.error(`Expected 9 label colours, found ${labelColors.length}.`);
+  process.exit(1);
+}
+
+for (const theme of themes) {
+  const bg = parseColor(theme.tokens['--color-bg']);
+  const isLight = theme.scheme === 'light';
+  for (const [where, token] of [['surface', '--color-surface'], ['ground', '--color-bg']]) {
+    const backdrop = over(parseColor(theme.tokens[token]), bg);
+    for (const [name, color] of labelColors) {
+      const pill = mix(color, backdrop, tint);
+      const ink = mix(color, isLight ? [0, 0, 0] : [255, 255, 255], isLight ? onLight : onDark);
+      const ratio = contrast(ink, pill);
+      const pass = ratio >= 4.5;
+      if (!pass) failures += 1;
+      rows.push(
+        `${pass ? 'ok  ' : 'FAIL'} ${theme.name.padEnd(9)} ${`${name} label on ${where}`.padEnd(22)} ${ratio.toFixed(2)} (min 4.5)`,
+      );
+    }
   }
 }
 

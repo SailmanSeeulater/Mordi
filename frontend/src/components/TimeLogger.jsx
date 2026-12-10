@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import useLabels from '../hooks/useLabels';
 import useTimer from '../hooks/useTimer';
 import { describeDuration, durationSeconds, elapsedMs, formatClock } from '../lib/timer';
+import LabelPill from './LabelPill';
 import './timer.css';
 
 const startedFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
@@ -80,12 +82,20 @@ function RoundButton({ tone, onClick, disabled, children, label }) {
  * ordinary entry with a duration, so it shows up in Lately and on the
  * activity grid like anything else logged that day.
  *
+ * A session started from the Entry field's "Time this" can carry a label;
+ * its pill shows in the card's head while it is on the clock, and the saved
+ * entry gets it.
+ *
  * There is no way to throw a session away while it is on the clock, only once
  * it is finished. A single misplaced tap should not cost three hours.
  */
 export default function TimeLogger({ onSaved }) {
-  const { session, now, saving, error, start, pause, resume, stop, discard, save } = useTimer();
+  const { session, labelId, now, saving, error, start, pause, resume, stop, discard, save } = useTimer();
+  const { labels } = useLabels();
   const [name, setName] = useState('');
+  // The label this session will be saved with, if it was given one and the
+  // label still exists.
+  const label = labelId == null ? null : (labels.find((l) => l.id === labelId) ?? null);
 
   const elapsed = elapsedMs(session, now);
   const seconds = durationSeconds(session, now);
@@ -137,6 +147,7 @@ export default function TimeLogger({ onSaved }) {
           Timer
         </h2>
         <div className="app-panel__spacer" />
+        {status !== 'idle' && label && <LabelPill label={label} className="timer__label" />}
         {status === 'running' && (
           <span className="timer__live">
             <span className="timer__dot" aria-hidden="true" />
@@ -154,7 +165,7 @@ export default function TimeLogger({ onSaved }) {
             begin();
           }}
         >
-          <label htmlFor="timer-name">Label</label>
+          <label htmlFor="timer-name">Name</label>
           <input
             id="timer-name"
             value={name}

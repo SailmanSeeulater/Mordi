@@ -223,3 +223,9 @@
     font-size: 13px;
   }
 }
+
+/* The label a session carries, in the card's head beside its status. */
+.timer__label {
+  max-width: 14ch;
+  margin-right: 8px;
+}

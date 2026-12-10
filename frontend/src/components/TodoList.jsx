@@ -1,8 +1,12 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import useLabels from '../hooks/useLabels';
+import usePopover, { walkMenu } from '../hooks/usePopover';
 import useTodos, { MAX_TODO_TEXT } from '../hooks/useTodos';
+import { currentLabel } from '../lib/labels';
 import { MAX_STEPS } from '../lib/todoSteps';
 import { PRIORITIES, priorityLabel, priorityOf } from '../lib/todoPriority';
+import LabelPicker, { IconLabel, LabelButton } from './LabelPicker';
 import './todo.css';
 
 const icon = {
@@ -79,8 +83,8 @@ function StepRing({ fraction, done }) {
  * one. No description field, on purpose: a to-do here is a reminder, not a
  * task with a body. A to-do can have a few steps under it, though: its tick
  * becomes a ring that fills as they're done, and the last one finishes it.
- * It can carry a priority tag, which moves it up the list, and the pencil
- * changes its words.
+ * It can carry a priority tag, which moves it up the list, and a label of
+ * the person's own; the pencil changes its words.
  */
 export default function TodoList() {
   const {
@@ -97,7 +101,12 @@ export default function TodoList() {
     removeStep,
     setPriority,
     rename,
+    setLabel,
   } = useTodos();
+  // The person's labels once loaded; until then a to-do shows the copy of
+  // its label it came with.
+  const labelList = useLabels();
+  const labels = labelList.loadState === 'ready' ? labelList.labels : null;
   const [draft, setDraft] = useState('');
 
   const open = todos.filter((t) => !t.done).length;
@@ -182,6 +191,8 @@ export default function TodoList() {
               onRemoveStep={removeStep}
               onPriority={setPriority}
               onRename={rename}
+              label={currentLabel(todo.label, labels)}
+              onLabel={setLabel}
             />
           ))}
         </ul>
@@ -205,103 +216,29 @@ export default function TodoList() {
 
 /**
  * The to-do's priority: a small tag when it has one, a faint flag when it
- * doesn't. Either opens a menu of the four tags and None, with Edit under
- * them: on a phone the row has no room for a pencil of its own.
+ * doesn't. Either opens a menu of the four tags and None, with Label and
+ * Edit under them: the row has no room for a button for each, least of all
+ * on a phone.
  *
- * The menu is portalled to the nearest [data-theme] and placed from a
- * measurement of the button, as Select's list is: the card the list sits in
- * clips what overflows it, and the theme's colours are declared on that
- * element. Unlike Select, focus moves into the menu, the way a menu button's
- * does: arrows walk it, Enter picks, Escape hands focus back.
+ * The menu is portalled and placed from a measurement of the button
+ * (usePopover, which the label picker shares). Unlike Select, focus moves
+ * into the menu, the way a menu button's does: arrows walk it, Enter picks,
+ * Escape hands focus back.
  */
-function PriorityTag({ todo, onPick, onEdit }) {
-  // The themed element the menu is drawn in; null while it's closed.
-  const [host, setHost] = useState(null);
+function PriorityTag({ todo, onPick, onEdit, onLabel, labelling = false }) {
   const button = useRef(null);
-  const menu = useRef(null);
+  const { open, host, panel: menu, show, close } = usePopover(button);
   const menuId = useId();
-  const open = host !== null;
   const priority = priorityOf(todo);
   const choices = [...PRIORITIES, null];
 
-  const close = (refocus) => {
-    setHost(null);
-    if (refocus) button.current?.focus();
-  };
-
-  // Below the button and ending at its right edge; above it when there is
-  // no room below. Kept there while the page scrolls under it.
+  // Start on the tag it has, so Enter straight away changes nothing; on
+  // the first of them when it has none.
   useLayoutEffect(() => {
-    if (!open) return undefined;
-    const place = () => {
-      const from = button.current?.getBoundingClientRect();
-      const el = menu.current;
-      if (!from || !el) return;
-      const gap = 6;
-      const below = window.innerHeight - from.bottom;
-      const up = below < el.offsetHeight + gap * 2 && from.top > below;
-      const left = Math.min(from.right - el.offsetWidth, window.innerWidth - el.offsetWidth - gap);
-      el.style.top = `${up ? from.top - el.offsetHeight - gap : from.bottom + gap}px`;
-      el.style.left = `${Math.max(gap, left)}px`;
-    };
-    place();
-    // Start on the tag it has, so Enter straight away changes nothing; on
-    // the first of them when it has none.
+    if (!open) return;
     const has = priority && menu.current?.querySelector('[aria-checked="true"]');
     (has || menu.current?.querySelector('button'))?.focus();
-    window.addEventListener('scroll', place, true);
-    window.addEventListener('resize', place);
-    return () => {
-      window.removeEventListener('scroll', place, true);
-      window.removeEventListener('resize', place);
-    };
-  }, [open, priority]);
-
-  // Pressing anywhere else closes it.
-  useEffect(() => {
-    if (!open) return undefined;
-    const onPointerDown = (e) => {
-      if (!button.current?.contains(e.target) && !menu.current?.contains(e.target)) setHost(null);
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    return () => document.removeEventListener('pointerdown', onPointerDown);
-  }, [open]);
-
-  const onMenuKeyDown = (e) => {
-    const items = [...menu.current.querySelectorAll('button')];
-    const at = items.indexOf(document.activeElement);
-    const go = (to) => {
-      e.preventDefault();
-      items[(to + items.length) % items.length]?.focus();
-    };
-    switch (e.key) {
-      case 'ArrowDown':
-        go(at + 1);
-        break;
-      case 'ArrowUp':
-        go(at - 1);
-        break;
-      case 'Home':
-        go(0);
-        break;
-      case 'End':
-        go(items.length - 1);
-        break;
-      case 'Escape':
-        e.preventDefault();
-        // The menu's own Escape: nothing around it should close as well.
-        e.stopPropagation();
-        close(true);
-        break;
-      case 'Tab':
-        // Not prevented: with focus back on the button, Tab carries on from
-        // there rather than from wherever the menu was drawn.
-        close(true);
-        break;
-      default:
-        break;
-    }
-  };
+  }, [open, priority, menu]);
 
   return (
     <>
@@ -310,17 +247,27 @@ function PriorityTag({ todo, onPick, onEdit }) {
         ref={button}
         className={priority ? 'todo__prio' : 'todo__quiet todo__flag'}
         aria-haspopup="menu"
-        aria-expanded={open}
+        // Expanded while the label picker hangs from it too, which also
+        // keeps the faint flag in view for as long as something is open.
+        aria-expanded={open || labelling}
         aria-controls={open ? menuId : undefined}
         aria-label={`Priority for ${todo.text}: ${priorityLabel(priority)}`}
         title={priority ? 'Change priority' : 'Set a priority'}
-        onClick={() => (open ? close(false) : setHost(button.current.closest('[data-theme]') ?? document.body))}
+        // While the label picker hangs from it, pressing it again closes that.
+        onClick={() => (labelling ? onLabel(null) : open ? close(false) : show())}
       >
         {priority ? <span className={`todo__tag todo__tag--${priority}`}>{priorityLabel(priority)}</span> : <IconFlag />}
       </button>
       {open &&
         createPortal(
-          <div id={menuId} ref={menu} className="todo__menu" role="menu" aria-label={todo.text} onKeyDown={onMenuKeyDown}>
+          <div
+            id={menuId}
+            ref={menu}
+            className="todo__menu"
+            role="menu"
+            aria-label={todo.text}
+            onKeyDown={(e) => walkMenu(e, menu.current, close)}
+          >
             <div role="group" aria-label="Priority">
               {choices.map((choice) => (
                 <button
@@ -348,6 +295,21 @@ function PriorityTag({ todo, onPick, onEdit }) {
               tabIndex={-1}
               className="todo__menu-item"
               onClick={() => {
+                // Focus back on the tag: the picker hangs from it, and hands
+                // focus back to it when it closes.
+                close(true);
+                onLabel(button);
+              }}
+            >
+              <IconLabel />
+              <span>Label…</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              tabIndex={-1}
+              className="todo__menu-item"
+              onClick={() => {
                 // No focus back to the tag: the field takes it.
                 close(false);
                 onEdit(button.current);
@@ -364,8 +326,22 @@ function PriorityTag({ todo, onPick, onEdit }) {
 }
 
 /** One to-do, its steps under it while it's open, and a line for adding a step. */
-function TodoItem({ todo, onToggle, onRemove, onToggleStep, onAddStep, onRemoveStep, onPriority, onRename }) {
+function TodoItem({
+  todo,
+  onToggle,
+  onRemove,
+  onToggleStep,
+  onAddStep,
+  onRemoveStep,
+  onPriority,
+  onRename,
+  label = null,
+  onLabel,
+}) {
   const [adding, setAdding] = useState(false);
+  // The button the label picker hangs from while it is open from the menu's
+  // "Label…": the priority tag, which the menu itself hung from.
+  const [labelFrom, setLabelFrom] = useState(null);
   const [draft, setDraft] = useState('');
   // The new words while the to-do's text is being changed; null otherwise.
   const [editing, setEditing] = useState(null);
@@ -504,7 +480,27 @@ function TodoItem({ todo, onToggle, onRemove, onToggleStep, onAddStep, onRemoveS
             <IconPlus />
           </button>
         )}
-        {saved && <PriorityTag todo={todo} onPick={onPriority} onEdit={openEdit} />}
+        {/* Its label, beside the priority tag: the pill is the button that
+            changes it. A to-do without one keeps the row clear; "Label…" in
+            the tag's menu is where it gets one. */}
+        {saved && label && (
+          <LabelButton
+            label={label}
+            onPick={(next) => onLabel(todo, next)}
+            what={todo.text}
+            className="todo__label"
+          />
+        )}
+        {saved && <PriorityTag todo={todo} onPick={onPriority} onEdit={openEdit} onLabel={setLabelFrom} labelling={labelFrom !== null} />}
+        {labelFrom && (
+          <LabelPicker
+            anchor={labelFrom}
+            value={label?.id ?? null}
+            onPick={(next) => onLabel(todo, next)}
+            onClose={() => setLabelFrom(null)}
+            what={todo.text}
+          />
+        )}
         {saved && (
           <button
             type="button"

@@ -8,6 +8,7 @@ import com.mordi.backend.model.CalendarFeed;
 import com.mordi.backend.model.Goal;
 import com.mordi.backend.model.GoalMember;
 import com.mordi.backend.model.GoalMessage;
+import com.mordi.backend.model.Label;
 import com.mordi.backend.model.Note;
 import com.mordi.backend.model.PlanEvent;
 import com.mordi.backend.model.Todo;
@@ -18,6 +19,7 @@ import com.mordi.backend.repository.CategoryRepository;
 import com.mordi.backend.repository.GoalMemberRepository;
 import com.mordi.backend.repository.GoalMessageRepository;
 import com.mordi.backend.repository.GoalRepository;
+import com.mordi.backend.repository.LabelRepository;
 import com.mordi.backend.repository.LocationRepository;
 import com.mordi.backend.repository.NoteRepository;
 import com.mordi.backend.repository.PlanEventRepository;
@@ -49,6 +51,7 @@ class AccountExportServiceTest {
     @Mock private BehaviorRepository behaviors;
     @Mock private LocationRepository locations;
     @Mock private CategoryRepository categories;
+    @Mock private LabelRepository labels;
     @Mock private NoteRepository notes;
     @Mock private TodoRepository todos;
     @Mock private PlanEventRepository events;
@@ -65,7 +68,7 @@ class AccountExportServiceTest {
     @BeforeEach
     void setUp() {
         service = new AccountExportService(
-            users, goals, behaviors, locations, categories, notes, todos, events, reports,
+            users, goals, behaviors, locations, categories, labels, notes, todos, events, reports,
             members, messages, feeds, pushSubscriptions);
         me = person(1L, "me@mordi.com", "Me");
         me.setPassword("$2a$10$secret-hash");
@@ -165,6 +168,42 @@ class AccountExportServiceTest {
             assertThat(m.body()).isEqualTo("Chapter 3 done");
         });
         assertThat(export.devicesWithReminders()).isEqualTo(2L);
+    }
+
+    @Test
+    void includesTheLabelsAndWhichOneEachEntryAndToDoCarries() {
+        signedIn();
+        Label work = new Label();
+        work.setId(12L);
+        work.setUser(me);
+        work.setName("Work");
+        work.setColor("blue");
+        work.setCreatedAt(LocalDateTime.of(2026, 12, 1, 9, 0));
+        when(labels.findList(me)).thenReturn(List.of(work));
+
+        Behavior labelled = new Behavior();
+        labelled.setNote("Shipped the report");
+        labelled.setLabel(work);
+        Behavior plain = new Behavior();
+        plain.setNote("Went for a walk");
+        when(behaviors.findByUserOrderByLogDateAscIdAsc(me)).thenReturn(List.of(labelled, plain));
+
+        Todo labelledTodo = new Todo();
+        labelledTodo.setText("Send the invoice");
+        labelledTodo.setLabel(work);
+        Todo plainTodo = new Todo();
+        plainTodo.setText("Buy milk");
+        when(todos.findByUserOrderByCreatedAtAsc(me)).thenReturn(List.of(labelledTodo, plainTodo));
+
+        AccountExport export = service.export("me@mordi.com");
+
+        assertThat(export.labels()).singleElement().satisfies(l -> {
+            assertThat(l.name()).isEqualTo("Work");
+            assertThat(l.color()).isEqualTo("blue");
+            assertThat(l.createdAt()).isEqualTo(LocalDateTime.of(2026, 12, 1, 9, 0));
+        });
+        assertThat(export.entries()).extracting(AccountExportService.EntryRow::label).containsExactly("Work", null);
+        assertThat(export.todos()).extracting(AccountExportService.TodoRow::label).containsExactly("Work", null);
     }
 
     @Test

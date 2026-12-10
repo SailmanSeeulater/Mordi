@@ -1,6 +1,7 @@
 package com.mordi.backend.controller;
 
 import com.mordi.backend.dto.BehaviorRequest;
+import com.mordi.backend.dto.LabelChoice;
 import com.mordi.backend.model.Behavior;
 import com.mordi.backend.service.BehaviorService;
 import lombok.RequiredArgsConstructor;
@@ -32,6 +33,15 @@ public class BehaviorController {
             @PathVariable Long id) {
         behaviorService.deleteBehavior(email, id);
         return ResponseEntity.noContent().build();
+    }
+
+    /** Sets the entry's label to one of the person's own, or takes it off with a null id. */
+    @PutMapping("/{id}/label")
+    public ResponseEntity<Behavior> setLabel(
+            @AuthenticationPrincipal String email,
+            @PathVariable Long id,
+            @RequestBody LabelChoice choice) {
+        return ResponseEntity.ok(behaviorService.setLabel(email, id, choice));
     }
 
     /** Every named place logged from, with visit counts and a map position. */

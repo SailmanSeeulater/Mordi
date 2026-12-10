@@ -80,7 +80,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     /**
      * Everything the guest cap counts, all kinds together: goals, entries,
-     * to-dos, notes, places, calendar events and categories. One round trip,
+     * to-dos, notes, places, calendar events, categories and labels. One round trip,
      * each part on an index that starts with user_id.
      */
     @Query(nativeQuery = true, value = "select "
@@ -90,6 +90,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
          + "+ (select count(*) from notes where user_id = :id) "
          + "+ (select count(*) from locations where user_id = :id) "
          + "+ (select count(*) from plan_events where user_id = :id) "
-         + "+ (select count(*) from categories where user_id = :id)")
+         + "+ (select count(*) from categories where user_id = :id) "
+         + "+ (select count(*) from labels where user_id = :id)")
     long countItems(@Param("id") Long id);
 }

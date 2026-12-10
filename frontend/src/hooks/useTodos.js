@@ -215,6 +215,26 @@ export default function useTodos() {
     [current, change],
   );
 
+  /**
+   * The to-do's label set, or taken off with null. Its own request, as the
+   * API has it, rather than a field of the to-do's update.
+   */
+  const setLabel = useCallback(
+    (todo, label) => {
+      const now = current(todo);
+      const next = label ?? null;
+      if (!now || (now.label?.id ?? null) === (next?.id ?? null)) return null;
+      const set = (v) => (list) => list.map((t) => (t.id === now.id ? { ...t, label: v } : t));
+      return run({
+        apply: set(next),
+        undo: set(now.label ?? null),
+        request: () => client.put(`/api/todos/${now.id}/label`, { labelId: next?.id ?? null }),
+        failure: 'Couldn’t change the label. Try again.',
+      });
+    },
+    [current, run],
+  );
+
   const remove = useCallback(
     (todo) =>
       run({
@@ -251,5 +271,6 @@ export default function useTodos() {
     removeStep,
     setPriority,
     rename,
+    setLabel,
   };
 }

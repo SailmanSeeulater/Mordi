@@ -173,6 +173,13 @@
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
+/* A label's pill after the words, on the same line while it fits. */
+.todo-history__label {
+  margin-left: 8px;
+  max-width: 16ch;
+  /* Not struck through with a removed to-do's words. */
+  text-decoration: none;
+}
 .todo-history__item--removed .todo-history__text {
   color: var(--color-text-muted);
   text-decoration: line-through;

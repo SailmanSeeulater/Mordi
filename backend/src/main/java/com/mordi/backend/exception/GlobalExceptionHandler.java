@@ -84,6 +84,11 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.NOT_FOUND, ex.getMessage());
     }
 
+    @ExceptionHandler(LabelNotFoundException.class)
+    public ResponseEntity<Map<String, Object>> handleLabelNotFound(LabelNotFoundException ex) {
+        return buildResponse(HttpStatus.NOT_FOUND, ex.getMessage());
+    }
+
     @ExceptionHandler(BehaviorNotFoundException.class)
     public ResponseEntity<Map<String, Object>> handleBehaviorNotFound(BehaviorNotFoundException ex) {
         return buildResponse(HttpStatus.NOT_FOUND, ex.getMessage());

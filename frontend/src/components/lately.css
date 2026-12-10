@@ -189,3 +189,65 @@
 @media (pointer: coarse) {
   .lately__remove { min-width: 44px; justify-content: flex-end; }
 }
+
+/* A label's pill sits where a mood chip would, beside the words. */
+.lately__label {
+  margin-top: 1px;
+  max-width: 14ch;
+}
+/* On the person's own entry the pill is the button that changes it: the
+   pill's own size, so a labelled row is no taller than any other. */
+.lately__label--btn {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border-radius: var(--r-pill);
+}
+.lately__label--btn:hover,
+.lately__label--btn[aria-expanded='true'] {
+  background: none;
+  filter: brightness(0.94) saturate(1.15);
+}
+
+/* The end of the foot: a tag to add a label, and Remove. */
+.lately__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+/* The tag shows as Remove does, and stays while its picker is open: focus is
+   in the picker then, which is drawn outside the entry. */
+.lately__tag {
+  min-width: 22px;
+  min-height: 22px;
+  padding: 0;
+  border-radius: var(--r-chip);
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 120ms var(--ease-out), visibility 0s linear 120ms, background-color 140ms var(--ease-out),
+    color 140ms var(--ease-out);
+}
+.lately__entry:hover .lately__tag,
+.lately__entry:focus-within .lately__tag,
+.lately__tag[aria-expanded='true'] {
+  visibility: visible;
+  opacity: 1;
+  transition: opacity 120ms var(--ease-out), visibility 0s, background-color 140ms var(--ease-out),
+    color 140ms var(--ease-out);
+}
+@media (pointer: coarse) {
+  /* No hover to find it by, so it is always there; and a finger's worth of
+     target around the pill without making the row taller. */
+  .lately__tag {
+    min-width: 44px;
+    visibility: visible;
+    opacity: 1;
+  }
+  .lately__label--btn::after {
+    content: '';
+    position: absolute;
+    inset: -12px -6px;
+  }
+}

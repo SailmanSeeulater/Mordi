@@ -20,6 +20,7 @@ vi.mock('../components/ThemeGrid', () => ({ default: () => null }));
 vi.mock('../components/CustomThemeEditor', () => ({ default: () => null }));
 vi.mock('../components/RemindersSettings', () => ({ default: () => null }));
 vi.mock('../components/LayoutSettings', () => ({ default: () => null }));
+vi.mock('../components/LabelsSettings', () => ({ default: () => null }));
 vi.mock('../components/ChangePasswordForm', () => ({ default: () => null }));
 vi.mock('../components/DeleteAccount', () => ({ default: () => null }));
 

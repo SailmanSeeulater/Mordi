@@ -2,11 +2,13 @@ package com.mordi.backend.service;
 
 import com.mordi.backend.model.Behavior;
 import com.mordi.backend.model.Goal;
+import com.mordi.backend.model.Label;
 import com.mordi.backend.model.Note;
 import com.mordi.backend.model.Todo;
 import com.mordi.backend.model.User;
 import com.mordi.backend.repository.BehaviorRepository;
 import com.mordi.backend.repository.GoalRepository;
+import com.mordi.backend.repository.LabelRepository;
 import com.mordi.backend.repository.NoteRepository;
 import com.mordi.backend.repository.TodoRepository;
 import java.time.LocalDate;
@@ -20,7 +22,10 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class GuestSampleWeekTest {
@@ -31,18 +36,21 @@ class GuestSampleWeekTest {
     @Mock private BehaviorRepository behaviors;
     @Mock private TodoRepository todos;
     @Mock private NoteRepository notes;
+    @Mock private LabelRepository labels;
 
     private List<Goal> madeGoals;
     private List<Behavior> madeEntries;
     private List<Todo> madeTodos;
     private Note madeNote;
+    private List<Label> madeLabels;
 
     @BeforeEach
     @SuppressWarnings("unchecked")
     void fill() {
         User guest = new User();
         guest.setTimeZone("Europe/Berlin");
-        new GuestSampleWeek(goals, behaviors, todos, notes).fill(guest, TODAY);
+        when(labels.save(any(Label.class))).thenAnswer(inv -> inv.getArgument(0));
+        new GuestSampleWeek(goals, behaviors, todos, notes, labels).fill(guest, TODAY);
 
         ArgumentCaptor<Iterable<Goal>> g = ArgumentCaptor.forClass(Iterable.class);
         verify(goals).saveAll(g.capture());
@@ -56,6 +64,9 @@ class GuestSampleWeekTest {
         ArgumentCaptor<Note> n = ArgumentCaptor.forClass(Note.class);
         verify(notes).save(n.capture());
         madeNote = n.getValue();
+        ArgumentCaptor<Label> l = ArgumentCaptor.forClass(Label.class);
+        verify(labels, times(2)).save(l.capture());
+        madeLabels = l.getAllValues();
     }
 
     private static <T> List<T> list(Iterable<T> items) {
@@ -106,6 +117,21 @@ class GuestSampleWeekTest {
             assertThat(todo.getCompletedOn()).isBefore(TODAY);
             assertThat(todo.getCompletedAt()).isNotNull();
         });
+    }
+
+    @Test
+    void twoLabelsComeWithItAndSomeEntriesAndToDosCarryOne() {
+        assertThat(madeLabels).extracting(Label::getName).containsExactly("Health", "Errands");
+        assertThat(madeLabels).allSatisfy(label -> assertThat(LabelService.COLORS).contains(label.getColor()));
+
+        // Some of each carry a label and some don't, so both show.
+        assertThat(madeEntries).anySatisfy(entry -> assertThat(madeLabels).contains(entry.getLabel()));
+        assertThat(madeEntries).anySatisfy(entry -> assertThat(entry.getLabel()).isNull());
+        assertThat(madeTodos.stream().filter(todo -> !todo.isDone()))
+            .anySatisfy(todo -> assertThat(madeLabels).contains(todo.getLabel()));
+        assertThat(madeTodos.stream().filter(Todo::isDone))
+            .anySatisfy(todo -> assertThat(madeLabels).contains(todo.getLabel()));
+        assertThat(madeTodos).anySatisfy(todo -> assertThat(todo.getLabel()).isNull());
     }
 
     @Test

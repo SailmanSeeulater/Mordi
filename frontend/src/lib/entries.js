@@ -23,7 +23,7 @@ export function entryName(entry) {
 /**
  * The body that re-creates a removed entry with the fields it had: the Undo
  * after Remove. The server gives it a new id; everything the person wrote,
- * and the moment it was logged, comes back as it was.
+ * the label it carried and the moment it was logged come back as they were.
  */
 export function restoreRequest(entry) {
   return {
@@ -37,5 +37,7 @@ export function restoreRequest(entry) {
     placeName: entry.placeName ?? null,
     durationSeconds: entry.durationSeconds ?? null,
     loggedAt: entry.loggedAt ?? null,
+    // The label it carried goes back on with it.
+    labelId: entry.label?.id ?? null,
   };
 }

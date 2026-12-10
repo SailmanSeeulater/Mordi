@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import LogEntryForm from '../components/LogEntryForm';
+import { resetLabelsCache } from '../hooks/useLabels';
 import client from '../api/client';
 
 vi.mock('../api/client', () => ({
@@ -86,5 +87,40 @@ describe('LogEntryForm', () => {
     expect(screen.getByText(REPEAT)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Didn’t do it' }));
     expect(screen.queryByText(REPEAT)).toBeNull();
+  });
+
+  describe('the label row', () => {
+    const work = { id: 12, name: 'Work', color: 'blue' };
+
+    beforeEach(() => {
+      resetLabelsCache();
+      client.get.mockResolvedValue({ data: [work] });
+    });
+
+    it('is optional: an entry saved without one sends labelId null', async () => {
+      renderForm();
+      expect(screen.getByRole('button', { name: 'Label None' })).toBeInTheDocument();
+      await save();
+      expect(client.post).toHaveBeenCalledWith('/api/behaviors', expect.objectContaining({ labelId: null }));
+    });
+
+    it('sends the label picked with the same picker as everywhere else', async () => {
+      const { onSaved } = renderForm();
+      await act(async () => {});
+      fireEvent.click(screen.getByRole('button', { name: 'Label None' }));
+      await act(async () => {});
+      fireEvent.click(screen.getByRole('menuitemradio', { name: 'Work' }));
+
+      expect(screen.getByRole('button', { name: 'Label Work' })).toBeInTheDocument();
+      // Picking a label is not saving the entry.
+      expect(client.post).not.toHaveBeenCalled();
+
+      await save();
+      expect(client.post).toHaveBeenCalledWith(
+        '/api/behaviors',
+        expect.objectContaining({ note: 'Ran 3 miles', labelId: 12, completed: true }),
+      );
+      expect(onSaved).toHaveBeenCalled();
+    });
   });
 });

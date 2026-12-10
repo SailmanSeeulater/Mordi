@@ -418,3 +418,56 @@
   .cwheel__code input { min-height: 44px; }
   .cwheel__bright input { height: 44px; }
 }
+
+/* Labels: one row each, the pill as it shows everywhere else, then Edit and
+   Delete. Editing opens the name and the colours in the row's place. */
+.settings__labels {
+  margin: 0;
+  padding: 0 0 4px;
+  list-style: none;
+}
+.settings__label-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 48px;
+  padding: 6px 18px;
+  border-top: 1px solid color-mix(in srgb, var(--color-text) 9%, transparent);
+}
+.settings__label-pill {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+.settings__label-row .app-linkbtn { font-size: 13px; }
+.settings__label-form {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 0;
+}
+.settings__label-form--new {
+  padding: 6px 18px 12px;
+  border-top: 1px solid color-mix(in srgb, var(--color-text) 9%, transparent);
+}
+.settings__label-form .label-form {
+  width: min(320px, 100%);
+  padding: 0;
+}
+.settings__label-form .label-form__actions { justify-content: flex-start; }
+.settings__label-form .label-swatches { gap: 4px; }
+.settings__confirm {
+  margin: 0;
+  padding: 4px 18px 18px;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--color-text);
+}
+.settings__confirm span {
+  display: block;
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+@media (pointer: coarse) {
+  .settings__label-row .app-linkbtn { min-height: 44px; }
+}

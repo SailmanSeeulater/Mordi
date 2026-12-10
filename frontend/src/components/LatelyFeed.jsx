@@ -2,6 +2,9 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { groupByDay } from '../lib/feed';
 import { describeDuration, formatDuration } from '../lib/timer';
 import { parseIsoDate } from '../pages/dashboardData';
+import { currentLabel } from '../lib/labels';
+import LabelPill from './LabelPill';
+import { LabelButton } from './LabelPicker';
 import './lately.css';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -45,14 +48,16 @@ const tick = (
   </svg>
 );
 
-/** A finished to-do: what it was and when it was ticked off, nothing more. */
-function TodoItem({ item }) {
+/** A finished to-do: what it was, its label if it has one, and when it was ticked off. */
+function TodoItem({ item, labels }) {
   const time = loggedTime(item);
+  const label = currentLabel(item.label, labels);
   return (
     <li className="lately__entry lately__entry--todo">
       <div className="lately__top">
         <span className="lately__tick">{tick}</span>
         <p className="lately__note">{item.note}</p>
+        {label && <LabelPill label={label} className="lately__label" />}
       </div>
       <div className="lately__foot">
         {time && (
@@ -84,55 +89,97 @@ function RemoveButton({ entry, onRemove }) {
   );
 }
 
-function Groups({ groups, todayIso, onRemove }) {
+/**
+ * One entry. Its label shows as a pill beside its words. Where the page can
+ * change labels (`onLabel`), the pill is a button that opens the picker, and
+ * an entry without one has a small tag beside Remove that does the same,
+ * shown as Remove is: on hover, or when the entry is tapped or tabbed to.
+ *
+ * Every entry here is the person's own. Other people's entries on a shared
+ * goal never reach this feed, so there is nobody else's label to show or set.
+ */
+function Entry({ entry, labels, onRemove, onLabel }) {
+  const label = currentLabel(entry.label, labels);
+  const what = entry.note || 'this entry';
+  return (
+    // tabIndex -1: a tap focuses the entry, which is what shows its
+    // Remove on a touch screen; it stays out of the Tab order.
+    <li className="lately__entry" tabIndex={onRemove || onLabel ? -1 : undefined}>
+      <div className="lately__top">
+        <p className="lately__note">{entry.note}</p>
+        {label &&
+          (onLabel ? (
+            <LabelButton
+              label={label}
+              onPick={(next) => onLabel(entry, next)}
+              what={what}
+              className="lately__label lately__label--btn"
+            />
+          ) : (
+            <LabelPill label={label} className="lately__label" />
+          ))}
+        {entry.durationSeconds != null && (
+          <span className="lately__duration">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+              <circle cx="12" cy="12" r="8.5" />
+              <path d="M12 7.5V12l3 2" />
+            </svg>
+            <span aria-hidden="true">{formatDuration(entry.durationSeconds)}</span>
+            <span className="app-sr">{describeDuration(entry.durationSeconds)}</span>
+          </span>
+        )}
+        {entry.mood && (
+          <span className={`mood mood--${MOOD_TONE[entry.mood] ?? 'flat'}`}>
+            {capitalize(entry.mood)}
+          </span>
+        )}
+      </div>
+      {(entry.goal || entry.placeName || loggedTime(entry) || onRemove || (onLabel && !label)) && (
+        <div className="lately__foot">
+          {loggedTime(entry) && (
+            <time className="lately__time" dateTime={entry.loggedAt}>
+              {loggedTime(entry)}
+            </time>
+          )}
+          {entry.goal && <span className="lately__goal">{entry.goal.title}</span>}
+          {entry.placeName && (
+            <span className="lately__place">
+              {pin}
+              <span className="app-trunc">{entry.placeName}</span>
+            </span>
+          )}
+          {(onRemove || (onLabel && !label)) && (
+            <span className="lately__actions">
+              {onLabel && !label && (
+                <LabelButton
+                  label={null}
+                  onPick={(next) => onLabel(entry, next)}
+                  what={what}
+                  className="lately__tag"
+                />
+              )}
+              {onRemove && <RemoveButton entry={entry} onRemove={onRemove} />}
+            </span>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
+
+function Groups({ groups, todayIso, labels, onRemove, onLabel }) {
   return groups.map((group) => (
     <li className="lately__day" key={group.iso}>
       <p className="lately__date">{dayLabel(group.iso, todayIso)}</p>
       <ul className="lately__entries">
-        {group.entries.map((entry) => entry.kind === 'todo' ? (
-          <TodoItem item={entry} key={entry.id} />
-        ) : (
-          // tabIndex -1: a tap focuses the entry, which is what shows its
-          // Remove on a touch screen; it stays out of the Tab order.
-          <li className="lately__entry" key={entry.id} tabIndex={onRemove ? -1 : undefined}>
-            <div className="lately__top">
-              <p className="lately__note">{entry.note}</p>
-              {entry.durationSeconds != null && (
-                <span className="lately__duration">
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                    strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-                    <circle cx="12" cy="12" r="8.5" />
-                    <path d="M12 7.5V12l3 2" />
-                  </svg>
-                  <span aria-hidden="true">{formatDuration(entry.durationSeconds)}</span>
-                  <span className="app-sr">{describeDuration(entry.durationSeconds)}</span>
-                </span>
-              )}
-              {entry.mood && (
-                <span className={`mood mood--${MOOD_TONE[entry.mood] ?? 'flat'}`}>
-                  {capitalize(entry.mood)}
-                </span>
-              )}
-            </div>
-            {(entry.goal || entry.placeName || loggedTime(entry) || onRemove) && (
-              <div className="lately__foot">
-                {loggedTime(entry) && (
-                  <time className="lately__time" dateTime={entry.loggedAt}>
-                    {loggedTime(entry)}
-                  </time>
-                )}
-                {entry.goal && <span className="lately__goal">{entry.goal.title}</span>}
-                {entry.placeName && (
-                  <span className="lately__place">
-                    {pin}
-                    <span className="app-trunc">{entry.placeName}</span>
-                  </span>
-                )}
-                {onRemove && <RemoveButton entry={entry} onRemove={onRemove} />}
-              </div>
-            )}
-          </li>
-        ))}
+        {group.entries.map((entry) =>
+          entry.kind === 'todo' ? (
+            <TodoItem item={entry} labels={labels} key={entry.id} />
+          ) : (
+            <Entry entry={entry} labels={labels} onRemove={onRemove} onLabel={onLabel} key={entry.id} />
+          ),
+        )}
       </ul>
     </li>
   ));
@@ -155,8 +202,12 @@ function Groups({ groups, todayIso, onRemove }) {
  *
  * The groups are rendered twice so the loop has no seam; the second copy is
  * hidden from assistive technology and cannot take focus.
+ *
+ * `labels` is the person's labels once loaded (null until then, when each
+ * item shows the copy of its label it arrived with); `onLabel(entry, label)`
+ * lets an entry's label be set or changed from here.
  */
-export default function LatelyFeed({ entries, todayIso, weekCount, onRemove }) {
+export default function LatelyFeed({ entries, todayIso, weekCount, onRemove, labels = null, onLabel }) {
   const groups = useMemo(() => groupByDay(entries), [entries]);
 
   const viewportRef = useRef(null);
@@ -310,13 +361,13 @@ export default function LatelyFeed({ entries, todayIso, weekCount, onRemove }) {
         >
           <div ref={trackRef} className="lately__track">
             <ul ref={firstRef} className="lately__copy">
-              <Groups groups={groups} todayIso={todayIso} onRemove={onRemove} />
+              <Groups groups={groups} todayIso={todayIso} labels={labels} onRemove={onRemove} onLabel={onLabel} />
             </ul>
             {overflowing && !reduced && (
               <ul ref={secondRef} className="lately__copy" aria-hidden="true" inert>
                 {/* The same rows, Remove included, so both copies are the same
                     height and the loop stays seamless. Inert, so never used. */}
-                <Groups groups={groups} todayIso={todayIso} onRemove={onRemove} />
+                <Groups groups={groups} todayIso={todayIso} labels={labels} onRemove={onRemove} onLabel={onLabel} />
               </ul>
             )}
           </div>

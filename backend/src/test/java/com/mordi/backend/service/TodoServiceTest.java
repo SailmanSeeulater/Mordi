@@ -1,11 +1,16 @@
 package com.mordi.backend.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.mordi.backend.dto.LabelChoice;
 import com.mordi.backend.dto.TodoHistoryPage;
 import com.mordi.backend.dto.TodoRequest;
+import com.mordi.backend.exception.LabelNotFoundException;
 import com.mordi.backend.exception.TodoNotFoundException;
+import com.mordi.backend.model.Label;
 import com.mordi.backend.model.Todo;
 import com.mordi.backend.model.TodoStep;
 import com.mordi.backend.model.User;
+import com.mordi.backend.repository.LabelRepository;
 import com.mordi.backend.repository.TodoRepository;
 import com.mordi.backend.repository.UserRepository;
 import java.time.Clock;
@@ -43,6 +48,7 @@ class TodoServiceTest {
 
     @Mock private TodoRepository todoRepository;
     @Mock private UserRepository userRepository;
+    @Mock private LabelRepository labelRepository;
 
     private TodoService todoService;
     private User me;
@@ -50,7 +56,8 @@ class TodoServiceTest {
 
     @BeforeEach
     void setUp() {
-        todoService = new TodoService(todoRepository, userRepository, Clock.fixed(NOW, UTC));
+        todoService = new TodoService(todoRepository, userRepository,
+            new LabelService(labelRepository, userRepository), Clock.fixed(NOW, UTC));
         me = user(1L, ME);
         them = user(2L, "them@mordi.com");
         when(userRepository.findByEmail(ME)).thenReturn(Optional.of(me));
@@ -295,6 +302,83 @@ class TodoServiceTest {
             }
             assertThat(todo.getPriority()).isEqualTo("mid");
             verify(todoRepository, never()).save(any());
+        }
+    }
+
+    @Nested
+    class Labels {
+
+        private Label work;
+
+        @BeforeEach
+        void aLabelOfMine() {
+            work = new Label();
+            work.setId(12L);
+            work.setUser(me);
+            work.setName("Work");
+            work.setColor("blue");
+            when(labelRepository.findByIdAndUser(12L, me)).thenReturn(Optional.of(work));
+        }
+
+        @Test
+        void aNewToDoHasNone() {
+            assertThat(todoService.createTodo(ME, request("Buy milk", null)).getLabel()).isNull();
+        }
+
+        @Test
+        void oneOfMyLabelsIsPutOnAndANullIdTakesItOff() {
+            Todo mine = existing(5L, me, false);
+            when(todoRepository.findById(5L)).thenReturn(Optional.of(mine));
+
+            assertThat(todoService.setLabel(ME, 5L, new LabelChoice(12L)).getLabel()).isSameAs(work);
+            assertThat(todoService.setLabel(ME, 5L, new LabelChoice(null)).getLabel()).isNull();
+        }
+
+        @Test
+        void changingTheToDoLeavesItsLabelAlone() {
+            Todo mine = existing(5L, me, false);
+            mine.setLabel(work);
+            when(todoRepository.findById(5L)).thenReturn(Optional.of(mine));
+
+            Todo updated = todoService.updateTodo(ME, 5L, request("Buy oat milk", true));
+
+            assertThat(updated.getLabel()).isSameAs(work);
+        }
+
+        @Test
+        void aLabelThatIsNotMineIsNotFoundAndTheToDoKeepsItsOwn() {
+            Todo mine = existing(5L, me, false);
+            mine.setLabel(work);
+            when(todoRepository.findById(5L)).thenReturn(Optional.of(mine));
+            // Someone else's, or none at all: the lookup by id and owner is empty.
+            when(labelRepository.findByIdAndUser(77L, me)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> todoService.setLabel(ME, 5L, new LabelChoice(77L)))
+                .isInstanceOf(LabelNotFoundException.class)
+                .hasMessage("Label not found");
+            assertThat(mine.getLabel()).isSameAs(work);
+            verify(todoRepository, never()).save(any());
+        }
+
+        @Test
+        void labellingAnotherUsersToDoIsReportedAsNotFound() {
+            when(todoRepository.findById(9L)).thenReturn(Optional.of(existing(9L, them, false)));
+
+            assertThatThrownBy(() -> todoService.setLabel(ME, 9L, new LabelChoice(12L)))
+                .isInstanceOf(TodoNotFoundException.class);
+            verify(todoRepository, never()).save(any());
+        }
+
+        @Test
+        void aToDoIsSentWithItsLabelAsIdNameAndColourOrNull() throws Exception {
+            Todo mine = existing(5L, me, false);
+            ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
+
+            assertThat(mapper.readTree(mapper.writeValueAsString(mine)).get("label").isNull()).isTrue();
+
+            mine.setLabel(work);
+            assertThat(mapper.readTree(mapper.writeValueAsString(mine)).get("label"))
+                .isEqualTo(mapper.readTree("{\"id\":12,\"name\":\"Work\",\"color\":\"blue\"}"));
         }
     }
 
