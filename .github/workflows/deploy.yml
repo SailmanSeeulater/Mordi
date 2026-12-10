@@ -89,8 +89,9 @@ jobs:
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           envs: MORDI_TAG,GHCR_USER,GHCR_TOKEN
-          # Pulling two images, not building them.
-          command_timeout: 10m
+          # Pulling two images, not building them: about three minutes, then
+          # up to eight waiting for the backend to answer (see below).
+          command_timeout: 15m
           script: |
             set -e
             cd ${{ secrets.VPS_PATH }}
@@ -103,6 +104,10 @@ jobs:
             stamp "host"
             df -h / || true
             free -h || true
+            # This app's share of the memory above. What is left over belongs
+            # to the VM's other apps, which this log does not name.
+            docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.CPUPerc}}' \
+              mordi-backend mordi-frontend mordi-postgres mordi-redis || true
 
             # The compose file itself still comes from git.
             stamp "pull repo"
@@ -158,14 +163,19 @@ jobs:
               fi
             done
 
-            # Running is not the same as answering: on this VM the backend
-            # takes well over a minute to start, and a fixed 20-second wait
+            # Running is not the same as answering: a fixed 20-second wait
             # once reported a green deploy while the site returned 502. Ask it
-            # until it says UP, for up to four minutes, and stop early if the
-            # container dies.
+            # until it says UP, and stop early if the container dies.
+            #
+            # Eight minutes, by the clock. The backend starts in about two
+            # minutes when the VM has memory to spare and about five when it
+            # is deep in swap, which it was for the two December deploys. A
+            # four-minute limit, counted in tries, gave up on a backend that
+            # came up seconds later, and failed a deploy that had worked.
             stamp "wait for backend"
             up=""
-            for i in $(seq 1 48); do
+            deadline=$(( $(date +%s) + 480 ))
+            while [ "$(date +%s)" -lt "$deadline" ]; do
               if curl -fs -m 3 http://127.0.0.1:8080/actuator/health >/dev/null; then
                 up=yes
                 break
@@ -178,7 +188,8 @@ jobs:
 
             restarts=$(docker inspect -f '{{.RestartCount}}' mordi-backend)
             if [ -z "$up" ] || [ "$restarts" != "0" ]; then
-              echo "backend is not answering (restarts=$restarts):"
+              echo "backend is not answering (restarts=$restarts, running=$(docker inspect -f '{{.State.Running}}' mordi-backend)):"
+              free -h || true
               docker-compose logs --tail=80 backend
               exit 1
             fi
