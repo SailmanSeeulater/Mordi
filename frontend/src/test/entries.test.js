@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { doneOnDay, entryName, restoreRequest } from '../lib/entries';
+import { doneOnDay, entryName, restoreRequest, ringDraft, ringDraftFilled, ringLogRequest } from '../lib/entries';
 
 const run = { id: 1, title: 'Morning run' };
 const read = { id: 2, title: 'Read' };
@@ -86,6 +86,60 @@ describe('restoreRequest', () => {
       durationSeconds: null,
       loggedAt: null,
       labelId: null,
+    });
+  });
+});
+
+describe('a goal ring’s box', () => {
+  const work = { id: 12, name: 'Work', color: 'blue' };
+
+  it('starts empty, with the goal’s usual place when it has one', () => {
+    expect(ringDraft(run)).toMatchObject({ goalId: 1, note: '', mood: null, place: null, label: null, error: '' });
+    expect(ringDraft({ ...run, placeName: 'Park' }).place).toEqual({ placeName: 'Park' });
+  });
+
+  it('counts a note, a mood, a label or a place of the person’s own as filled in', () => {
+    const draft = ringDraft({ ...run, placeName: 'Park' });
+    expect(ringDraftFilled(draft, null)).toBe(false);
+    expect(ringDraftFilled({ ...draft, note: '   ' }, null)).toBe(false);
+    expect(ringDraftFilled({ ...draft, place: null }, null)).toBe(false);
+    expect(ringDraftFilled({ ...draft, note: 'Easy' }, null)).toBe(true);
+    expect(ringDraftFilled({ ...draft, mood: 'good' }, null)).toBe(true);
+    expect(ringDraftFilled(draft, work)).toBe(true);
+    expect(ringDraftFilled({ ...draft, place: { latitude: 1, longitude: 2, placeName: 'Track' } }, null)).toBe(true);
+  });
+
+  it('logs the goal done for the day, named after the goal and with no mood unless given', () => {
+    expect(ringLogRequest(run, ringDraft(run), null, '2026-09-16')).toEqual({
+      goalId: 1,
+      note: 'Morning run',
+      completed: true,
+      mood: null,
+      logDate: '2026-09-16',
+      latitude: null,
+      longitude: null,
+      placeName: null,
+      labelId: null,
+    });
+  });
+
+  it('sends the note trimmed, the mood, the place and the label', () => {
+    const draft = {
+      ...ringDraft(run),
+      note: '  Easy 5k ',
+      mood: 'great',
+      place: { latitude: 52.37, longitude: 4.9, placeName: 'Vondelpark' },
+    };
+    expect(ringLogRequest(run, draft, work, '2026-09-16')).toEqual({
+      goalId: 1,
+      note: 'Easy 5k',
+      completed: true,
+      mood: 'great',
+      logDate: '2026-09-16',
+      latitude: 52.37,
+      longitude: 4.9,
+      placeName: 'Vondelpark',
+      labelId: 12,
     });
   });
 });

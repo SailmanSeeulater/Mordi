@@ -6,16 +6,16 @@ const SHOWN_MS = 6000;
 /**
  * "Logged Morning run · Undo", for six seconds.
  *
- * One-tap logging is only safe with a way back: a tap on the wrong ring
+ * Quick logging is only safe with a way back: a log on the wrong ring
  * should cost a tap to undo, not a trip into the feed. The message is a live
  * region, so a screen reader hears what was logged. Hovering or focusing the
  * toast holds it open, so reaching for Undo never races the timer.
  *
- * The one action is Undo unless the toast names another (`actionLabel`), as
- * "Already logged Morning run today · Add a note" does. `focus` puts focus on
- * the action as it opens, for a toast raised from the keyboard, whose button
- * would otherwise sit at the far end of the page. `onDone` is told which toast
- * finished, so one closing late never clears the next.
+ * The one action is Undo unless the toast names another (`actionLabel`).
+ * `focus` puts focus on the action as it opens, for a toast raised from the
+ * keyboard, whose button would otherwise sit at the far end of the page.
+ * `onDone` is told which toast finished, so one closing late never clears the
+ * next.
  */
 export default function UndoToast({ toast, onUndo, onDone }) {
   const [held, setHeld] = useState(false);

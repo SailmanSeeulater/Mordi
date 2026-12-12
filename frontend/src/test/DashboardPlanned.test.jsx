@@ -50,7 +50,7 @@ describe('Dashboard with planned days', () => {
     show([RUN], [entry(10, '2026-09-14')]);
     await settle();
     expect(pace()).toBe('On pace');
-    expect(screen.getByRole('button', { name: /1 of 3 logged this week\. Logs it done/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /1 of 3 logged this week\. Opens a small box to log it for today/ })).toBeInTheDocument();
   });
 
   it('with Monday, Wednesday and Friday picked, owes two by Wednesday and says the days on the ring', async () => {
@@ -58,7 +58,7 @@ describe('Dashboard with planned days', () => {
     await settle();
     expect(pace()).toBe('Log 1 to be on pace');
     expect(
-      screen.getByRole('button', { name: /1 of 3 logged this week\. Planned for Mon, Wed, Fri\. Logs it done/ }),
+      screen.getByRole('button', { name: /1 of 3 logged this week\. Planned for Mon, Wed, Fri\. Opens a small box to log it for today/ }),
     ).toBeInTheDocument();
     // Today is a run day, not done yet, so it is in what is left.
     expect(document.querySelector('.pass__left')).toHaveTextContent('Morning run: 2 of 3 left');

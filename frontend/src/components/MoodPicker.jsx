@@ -40,8 +40,12 @@ const MOODS = [
  * that hiding four of them behind a menu costs a tap and hides the range.
  * Implemented as a labelled group of toggles, which is how a screen reader
  * reports a single-choice row of buttons.
+ *
+ * `value` may be null, which shows none of them picked. With `optional`, the
+ * picked one can be pressed again to take it back (`onChange(null)`); without
+ * it a mood, once picked, can only be swapped for another.
  */
-export default function MoodPicker({ value, onChange, labelledBy }) {
+export default function MoodPicker({ value, onChange, labelledBy, optional = false }) {
   return (
     <div className="mood-pick" role="group" aria-labelledby={labelledBy}>
       {MOODS.map((mood) => (
@@ -50,7 +54,7 @@ export default function MoodPicker({ value, onChange, labelledBy }) {
           type="button"
           className="mood-pick__btn"
           aria-pressed={mood.value === value}
-          onClick={() => onChange(mood.value)}
+          onClick={() => onChange(optional && mood.value === value ? null : mood.value)}
         >
           <Face mouth={mood.mouth} />
           {mood.label}

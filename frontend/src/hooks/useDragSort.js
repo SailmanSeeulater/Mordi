@@ -17,10 +17,12 @@ const THRESHOLD = 10;
  * events.
  *
  * `onDrop(heldId, overId)` is called on release, and only when the two
- * differ. This is the pointer half only: a drag is unusable from a keyboard,
- * so every caller also wires arrow keys to its own nudge.
+ * differ. `onStart(heldId)`, when given, is called once as a press turns into
+ * a drag, for a caller with something to put away first. This is the pointer
+ * half only: a drag is unusable from a keyboard, so every caller also wires
+ * arrow keys to its own nudge.
  */
-export default function useDragSort(onDrop) {
+export default function useDragSort(onDrop, { onStart } = {}) {
   const [dragId, setDragId] = useState(null);
   const [overId, setOverId] = useState(null);
   const origin = useRef({ x: 0, y: 0, armed: false });
@@ -32,6 +34,10 @@ export default function useDragSort(onDrop) {
   useEffect(() => {
     latest.current = { dragId, overId };
   }, [dragId, overId]);
+  const onStartRef = useRef(onStart);
+  useEffect(() => {
+    onStartRef.current = onStart;
+  }, [onStart]);
 
   const begin = useCallback(
     (id) => (event) => {
@@ -54,6 +60,7 @@ export default function useDragSort(onDrop) {
           Math.abs(event.clientY - y) > THRESHOLD;
         if (!far) return;
         origin.current.armed = true;
+        onStartRef.current?.(dragId);
       }
       // The held element is still where it was, so ask the document what is
       // under the pointer and look upward for a sortable.

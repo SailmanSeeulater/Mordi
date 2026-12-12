@@ -627,14 +627,111 @@
 .review-card__text p { margin: 0; font-size: var(--t-small); color: var(--color-text-muted); }
 .review-card__actions { display: flex; gap: 8px; }
 
-/* ── One-tap rings ─────────────────────────── */
+/* ── Logging from a ring ───────────────────── */
 .ring-item--busy .ring-item__ring { animation: ring-busy 900ms var(--ease-out) infinite; }
 @keyframes ring-busy { 50% { opacity: 0.55; } }
 .ring-item--today .ring-item__label::after {
   content: ' \2713';
   color: var(--color-accent-700);
 }
-@media (prefers-reduced-motion: reduce) { .ring-item--busy .ring-item__ring { animation: none; } }
+
+/* While its box is open the ring is the button that saves: the accent, a
+   tick and "Log it" where the icon and the count were, and a halo so it
+   reads as the thing to press. */
+.ring-item--confirm .ring-item__ring {
+  background: var(--color-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 30%, transparent);
+}
+.ring-item--confirm .ring-item__inner {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.ring-item--confirm .ring-item__icon { color: inherit; }
+/* Done today with nothing new in the box: there, but not yet pressable. */
+.ring-item--confirm[aria-disabled='true'] { cursor: default; }
+.ring-item--confirm[aria-disabled='true'] .ring-item__ring {
+  background: color-mix(in srgb, var(--color-text) 14%, transparent);
+  box-shadow: none;
+  transform: none;
+}
+.ring-item--confirm[aria-disabled='true'] .ring-item__inner {
+  background: color-mix(in srgb, var(--color-text) 6%, var(--color-surface));
+  color: var(--color-text-muted);
+}
+
+/* The rail and the box a ring opens. The rail clips what overflows it, so
+   the box is positioned against this instead. */
+.rings-wrap {
+  position: relative;
+  min-width: 0;
+}
+
+/* A small card hung under its ring, over whatever comes next. Not a dialog
+   over the page: no backdrop, and it scrolls with the rail it belongs to.
+   `left` and `--tip` are set from a measurement of the ring. */
+.ring-pop {
+  position: absolute;
+  top: calc(100% - 2px);
+  left: 0;
+  /* Over the cards below, under the top bar when the page scrolls. */
+  z-index: 10;
+  width: min(320px, calc(100vw - 24px));
+  max-width: 100%;
+  padding: 12px 14px 14px;
+  border-radius: var(--r-panel);
+  background: var(--color-surface);
+  box-shadow: var(--edge), var(--lift-3);
+  animation: app-pop 160ms var(--ease-pop);
+}
+/* The tip, pointing at the ring. */
+.ring-pop::before {
+  content: '';
+  position: absolute;
+  top: -5px;
+  left: calc(var(--tip, 38px) - 5px);
+  width: 10px;
+  height: 10px;
+  border-top-left-radius: 2px;
+  background: var(--color-surface);
+  box-shadow: -1px -1px 0 color-mix(in srgb, var(--color-text) 10%, transparent);
+  transform: rotate(45deg);
+}
+.ring-pop__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.ring-pop__title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.ring-pop .app-field { margin-bottom: 12px; }
+.ring-pop .app-field:last-child { margin-bottom: 0; }
+.ring-pop .app-form__error { margin: 12px 0 0; }
+.ring-pop .mood-pick__btn {
+  min-height: 56px;
+  padding: 6px 2px;
+}
+/* Narrower than the log form: the place's buttons go under its text rather
+   than squeezing it to nothing. */
+.ring-pop .app-place { flex-wrap: wrap; }
+.ring-pop .app-place__text { flex: 1 1 96px; }
+.ring-pop .app-place__actions { margin-left: auto; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ring-item--busy .ring-item__ring { animation: none; }
+  .ring-pop { animation: none; }
+}
 
 /* ── First run: starter goals ──────────────── */
 .onboard__starters {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import client from '../api/client';
 import useDocumentTitle from '../hooks/useDocumentTitle';
 import useToday from '../hooks/useToday';
@@ -11,6 +11,7 @@ import AppShell from '../components/AppShell';
 import Modal from '../components/Modal';
 import GoalForm from '../components/GoalForm';
 import LogEntryForm from '../components/LogEntryForm';
+import GoalLogPopover from '../components/GoalLogPopover';
 import CalendarModal from '../components/CalendarModal';
 import WeatherStrip from '../components/WeatherStrip';
 import NotesPanel from '../components/NotesPanel';
@@ -32,7 +33,8 @@ import { ESTABLISHED_DAYS, enableModule, initialPrefs, isOn, savePrefs, useModul
 import { sharedGoals } from '../lib/together';
 import { goalIcon } from '../lib/categories';
 import { mergeFeed } from '../lib/feed';
-import { doneOnDay, entryName, restoreRequest } from '../lib/entries';
+import { entryName, restoreRequest, ringDraft, ringDraftFilled, ringLogRequest } from '../lib/entries';
+import { currentLabel } from '../lib/labels';
 import { DAY_LETTERS, DAY_NAMES, isoDayOrder, plannedDaysLabel } from '../lib/plannedDays';
 import { useWeekStart } from '../lib/weekStart';
 import {
@@ -51,31 +53,67 @@ import {
 import './dashboard.css';
 
 /**
- * One goal's ring. A tap logs it done today: logging is the one thing this
- * page is for, so it takes one action, with an Undo right after in case the
- * tap was a slip. Once today is logged the ring shows a tick, and a second
- * tap doesn't log it twice: a goal counts once a day, so it says so and
- * offers the form for a note instead.
+ * One goal's ring. Logging from it takes two presses. The first opens a small
+ * box under the ring and turns the ring into the button that saves: a tick on
+ * the accent, "Log it". The second logs the goal for today, with whatever was
+ * put in the box on the way, and an Undo follows in case it was a slip.
+ *
+ * Once today is logged the ring shows a tick. It still opens the box, but a
+ * goal counts once a day, so the second press does nothing (`blocked`) until
+ * there is a note, a mood, a place or a label to save as a second entry.
+ * It is aria-disabled rather than disabled then, so it keeps focus and its
+ * keys.
  *
  * It is draggable where it sits. A press only becomes a drag after
  * useDragSort's threshold, so a tap is still a tap, and `touch-action: pan-y`
  * leaves the page free to scroll vertically under a finger.
  */
-function GoalRing({ row, onClick, order, held, over, dragProps, onNudge, busy, loggedToday, calendarStart }) {
+function GoalRing({
+  row,
+  onClick,
+  order,
+  held,
+  over,
+  dragProps,
+  onNudge,
+  busy,
+  loggedToday,
+  calendarStart,
+  open = false,
+  blocked = false,
+  boxId,
+  buttonRef,
+}) {
   const percent = Math.min(row.done / row.target, 1) * 100;
-  const empty = row.done === 0;
+  const empty = row.done === 0 && !open;
   const planned = plannedDaysLabel(row.goal, calendarStart);
+  let action;
+  if (!open) {
+    action = loggedToday
+      ? 'Done today. Opens a small box to add a note, a mood or a place to it.'
+      : 'Opens a small box to log it for today. Press again to log it.';
+  } else if (blocked) {
+    action = 'Already logged today. Put something in the box, then press again to save it as a second entry.';
+  } else {
+    action = 'Press again to log it for today, or fill in the box first.';
+  }
   return (
     <button
       type="button"
+      ref={buttonRef}
       className={
         'ring-item' +
         (held ? ' ring-item--held' : '') +
         (over ? ' ring-item--over' : '') +
         (busy ? ' ring-item--busy' : '') +
-        (loggedToday ? ' ring-item--today' : '')
+        (loggedToday ? ' ring-item--today' : '') +
+        (open ? ' ring-item--confirm' : '')
       }
       onClick={onClick}
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      aria-controls={open ? boxId : undefined}
+      aria-disabled={open && blocked ? true : undefined}
       data-sort-id={row.id}
       {...dragProps}
       style={{ order }}
@@ -96,18 +134,26 @@ function GoalRing({ row, onClick, order, held, over, dragProps, onNudge, busy, l
         aria-hidden="true"
       >
         <span className="app-ring__inner ring-item__inner">
-          <span className="ring-item__icon">{goalIcon(row.goal)}</span>
-          {row.done}/{row.target}
+          {open ? (
+            <>
+              <span className="ring-item__icon">
+                <IconTick />
+              </span>
+              Log it
+            </>
+          ) : (
+            <>
+              <span className="ring-item__icon">{goalIcon(row.goal)}</span>
+              {row.done}/{row.target}
+            </>
+          )}
         </span>
       </span>
       <span className="ring-item__label">{row.goal.title}</span>
       <span className="app-sr">
         {row.done} of {row.target} logged this week.{' '}
         {planned && `Planned for ${planned === 'Every day' ? 'every day' : planned}. `}
-        {loggedToday
-          ? 'Done today. It counts once a day, so tapping again won’t log it twice.'
-          : 'Logs it done today in one tap.'}{' '}
-        Use the left and right arrow keys to move it.
+        {action} Use the left and right arrow keys to move it.
       </span>
     </button>
   );
@@ -129,6 +175,12 @@ const iconProps = {
 const IconGrip = () => (
   <svg {...iconProps} width="14" height="14" strokeWidth="2.2">
     <path d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01" />
+  </svg>
+);
+
+const IconTick = () => (
+  <svg {...iconProps} width="16" height="16" strokeWidth="3">
+    <path d="M5 12.5l4.5 4.5L19 7.5" />
   </svg>
 );
 
@@ -168,7 +220,7 @@ const TOUR_LOOP = [
     id: 'log',
     target: '[data-tour="log"]',
     title: 'Log today',
-    body: 'The one action. One tap, how it felt, and a note if you want one. Tapping on a goal ring logs that goal straight away. Logged by mistake? Tap Undo, or remove it from Lately.',
+    body: 'The one action. One tap, how it felt, and a note if you want one. Or tap a goal ring, then tap it again to log that goal. Logged by mistake? Tap Undo, or remove it from Lately.',
   },
   {
     id: 'rings',
@@ -293,7 +345,18 @@ export default function Dashboard() {
     [summary.rows],
   );
   const goalOrder = useSortOrder('mordi-goal-order', rowsWithId);
-  const goalDrag = useDragSort(goalOrder.moveOver);
+  // The box under a goal's ring: which goal it is open for and what has been
+  // put in it so far, or null while it is closed. One at a time.
+  const [ringLog, setRingLog] = useState(null);
+  // A press that turned into a drag puts the box away, and the click that
+  // ends it on the same ring is not a press on the ring.
+  const ringDragged = useRef(false);
+  const goalDrag = useDragSort(goalOrder.moveOver, {
+    onStart: () => {
+      ringDragged.current = true;
+      setRingLog(null);
+    },
+  });
 
   // Focused or everything: decided once, from this person's own history,
   // then grown with use. Until the week has loaded it is undecided.
@@ -338,7 +401,7 @@ export default function Dashboard() {
     setHistoryKey((k) => k + 1);
   }, [reload]);
 
-  // An Undo for whatever was just logged or removed: a one-tap log, a planned
+  // An Undo for whatever was just logged or removed: a log from a ring, a planned
   // block marked done, an entry taken out of Lately. Each toast has its own
   // key, so the one closing never clears the one that replaced it.
   const [toast, setToast] = useState(null);
@@ -351,9 +414,10 @@ export default function Dashboard() {
 
   // Opening a dialog puts away the toast: on a phone it would sit over the
   // sheet's buttons, and the dialog's focus trap would keep its Undo out of
-  // reach of the keyboard anyway.
+  // reach of the keyboard anyway. The box under a ring goes with it.
   const openLog = useCallback((goalId = '', day = null) => {
     setToast(null);
+    setRingLog(null);
     setLogGoalId(goalId);
     setLogDay(day);
     setModal('log');
@@ -364,12 +428,17 @@ export default function Dashboard() {
     [behaviors, todayIso],
   );
   const [loggingId, setLoggingId] = useState(null);
-  // Goals logged by a tap whose reload hasn't landed yet, so a quick second
-  // tap is still caught as a repeat.
-  const justLogged = useRef(new Set());
+  // The entries as last loaded, for what has to tell one load from the next.
+  const loadedEntries = useRef(behaviors);
   useEffect(() => {
-    justLogged.current.clear();
+    loadedEntries.current = behaviors;
   }, [behaviors]);
+  // Goals logged from a ring whose reload hasn't landed yet, so going straight
+  // back to the ring still finds it done. They hold for the entries they were
+  // logged over, and lapse once newer ones are in.
+  const [justLogged, setJustLogged] = useState(() => ({ ids: new Set(), entries: behaviors }));
+  const doneToday = (goalId) =>
+    loggedToday.has(goalId) || (justLogged.entries === behaviors && justLogged.ids.has(goalId));
 
   // Every way of logging ends with an Undo: a slip costs one tap to take back,
   // not a trip into the feed or the calendar.
@@ -416,36 +485,82 @@ export default function Dashboard() {
     [handleTimeSaved, offerUndo],
   );
 
-  // A goal counts once a day, so a tap on a ring already done today doesn't
-  // log it again. It says so, and offers the form for a note instead.
-  const tapRing = async (row) => {
-    if (loggingId !== null) return;
-    if (doneOnDay(behaviors, row.goal.id, todayIso) || justLogged.current.has(row.goal.id)) {
-      showToast({
-        message: `Already logged ${row.goal.title} today`,
-        actionLabel: 'Add a note',
-        undo: () => openLog(row.goal.id),
-      });
-      return;
-    }
-    setLoggingId(row.goal.id);
+  // The person's labels, for the box under a ring and for Lately.
+  const labelList = useLabels();
+  const knownLabels = labelList.loadState === 'ready' ? labelList.labels : null;
+
+  // Logging from a ring takes two presses: the first opens the box under it,
+  // the second saves. What is in the box lives here, with the saving.
+  const ringEl = useRef(null);
+  const ringBoxId = useId();
+  const ringRow = ringLog ? rowsWithId.find((row) => row.goal.id === ringLog.goalId) : null;
+  const ringLabel = ringLog ? currentLabel(ringLog.label, knownLabels) : null;
+  // A goal counts once a day, so a ring already done today doesn't log it
+  // again with nothing new to say: a stray extra press adds no empty double.
+  const ringBlocked = Boolean(ringLog) && doneToday(ringLog.goalId) && !ringDraftFilled(ringLog, ringLabel);
+  // Which goal the box is open for now, for a save that comes back later.
+  const openRingId = useRef(null);
+  useEffect(() => {
+    openRingId.current = ringLog?.goalId ?? null;
+  }, [ringLog]);
+  const closeRing = useCallback((refocus = false) => {
+    if (refocus) ringEl.current?.focus();
+    setRingLog(null);
+  }, []);
+  const changeRing = useCallback((patch) => setRingLog((draft) => (draft ? { ...draft, ...patch } : draft)), []);
+
+  const confirmRing = async (goal) => {
+    if (loggingId !== null || !ringLog || ringLog.goalId !== goal.id || ringBlocked) return;
+    setLoggingId(goal.id);
+    changeRing({ error: '' });
     try {
-      const res = await client.post('/api/behaviors', {
-        goalId: row.goal.id,
-        note: row.goal.title,
-        completed: true,
-        mood: null,
-        logDate: todayIso,
-        placeName: row.goal.placeName ?? null,
-      });
-      justLogged.current.add(row.goal.id);
+      const res = await client.post('/api/behaviors', ringLogRequest(goal, ringLog, ringLabel, todayIso));
+      setJustLogged((was) => ({
+        entries: loadedEntries.current,
+        ids: new Set(was.entries === loadedEntries.current ? was.ids : []).add(goal.id),
+      }));
+      if (openRingId.current === goal.id) {
+        // Saved with Enter in the note: focus goes back to the ring rather
+        // than nowhere when the box closes.
+        if (document.getElementById(ringBoxId)?.contains(document.activeElement)) ringEl.current?.focus();
+        setRingLog(null);
+      }
       handleTimeSaved();
-      offerUndo(res.data, `Logged ${row.goal.title} for today`);
+      offerUndo(res.data, `Logged ${goal.title} for today`);
     } catch {
-      showToast({ message: 'Couldn’t log that. Check your connection and try again.', undoable: false });
+      // What was typed stays where it is, with the reason under it. If the
+      // box was closed meanwhile, the reason still has to be said somewhere.
+      const message = 'Couldn’t log that. Check your connection and try again.';
+      if (openRingId.current === goal.id) changeRing({ error: message });
+      else showToast({ message, undoable: false });
     } finally {
       setLoggingId(null);
     }
+  };
+
+  const tapRing = (row, event) => {
+    if (ringDragged.current) {
+      ringDragged.current = false;
+      return;
+    }
+    if (loggingId !== null) return;
+    if (ringLog?.goalId === row.goal.id) {
+      confirmRing(row.goal);
+      return;
+    }
+    setRingLog(ringDraft(row.goal));
+    // Focus stays on the ring, so a second press, or Enter, logs it. Some
+    // browsers don't focus a button that was clicked.
+    event?.currentTarget?.focus?.({ preventScroll: true });
+  };
+  const ringDragProps = (id) => {
+    const { onPointerDown } = goalDrag.handleProps(id);
+    return {
+      onPointerDown: (e) => {
+        ringDragged.current = false;
+        onPointerDown(e);
+      },
+    };
   };
 
   // Taking an entry back, from Lately: gone at once, no confirm, with an Undo
@@ -497,13 +612,7 @@ export default function Dashboard() {
   // undone and a line says so. A change that was saved stands until the
   // entries have been loaded again, so the pill never blinks back while the
   // reload is on its way; after that the entries carry it themselves.
-  const labelList = useLabels();
-  const knownLabels = labelList.loadState === 'ready' ? labelList.labels : null;
   const [labelChanges, setLabelChanges] = useState(() => new Map());
-  const loadedEntries = useRef(behaviors);
-  useEffect(() => {
-    loadedEntries.current = behaviors;
-  }, [behaviors]);
   const labelEntry = useCallback(
     async (entry, label) => {
       const change = { label: label ?? null };
@@ -579,11 +688,13 @@ export default function Dashboard() {
   const [calendarDay, setCalendarDay] = useState(null);
   const openCalendar = (iso) => {
     setToast(null);
+    setRingLog(null);
     setCalendarDay(iso);
     setModal('calendar');
   };
   const openGoalForm = () => {
     setToast(null);
+    setRingLog(null);
     setModal('goal');
   };
 
@@ -711,22 +822,32 @@ export default function Dashboard() {
               drag={blockDrag}
               onNudge={blockOrder.nudge}
             >
+              {/* The rail scrolls sideways and clips what hangs out of it, so
+                  the box a ring opens is its sibling, placed under that ring. */}
+              <div className="rings-wrap">
               <div className="rings" data-tour="rings">
-                {rowsWithId.map((row) => (
-                  <GoalRing
-                    key={row.id}
-                    row={row}
-                    onClick={() => tapRing(row)}
-                    busy={loggingId === row.goal.id}
-                    loggedToday={loggedToday.has(row.goal.id)}
-                    calendarStart={calendarStart}
-                    order={goalOrder.indexOf(row.id)}
-                    held={goalDrag.dragId === row.id}
-                    over={goalDrag.overId === row.id}
-                    dragProps={goalDrag.handleProps(row.id)}
-                    onNudge={goalOrder.nudge}
-                  />
-                ))}
+                {rowsWithId.map((row) => {
+                  const open = ringRow?.id === row.id;
+                  return (
+                    <GoalRing
+                      key={row.id}
+                      row={row}
+                      onClick={(e) => tapRing(row, e)}
+                      busy={loggingId === row.goal.id}
+                      loggedToday={doneToday(row.goal.id)}
+                      calendarStart={calendarStart}
+                      order={goalOrder.indexOf(row.id)}
+                      held={goalDrag.dragId === row.id}
+                      over={goalDrag.overId === row.id}
+                      dragProps={ringDragProps(row.id)}
+                      onNudge={goalOrder.nudge}
+                      open={open}
+                      blocked={open && ringBlocked}
+                      boxId={ringBoxId}
+                      buttonRef={open ? ringEl : undefined}
+                    />
+                  );
+                })}
                 {/* Always last, whatever the goals are doing. */}
                 <button
                   type="button"
@@ -739,6 +860,20 @@ export default function Dashboard() {
                   </span>
                   <span className="ring-item__label">Add goal</span>
                 </button>
+              </div>
+              {ringRow && (
+                <GoalLogPopover
+                  key={ringRow.id}
+                  id={ringBoxId}
+                  goal={ringRow.goal}
+                  anchor={ringEl}
+                  draft={ringLog}
+                  label={ringLabel}
+                  onChange={changeRing}
+                  onConfirm={() => confirmRing(ringRow.goal)}
+                  onClose={closeRing}
+                />
+              )}
               </div>
             </Block>
 
@@ -766,7 +901,7 @@ export default function Dashboard() {
                   {/* The count against the target, not a percent of the whole
                       week: 8 of 24 on a Thursday is on pace, 33% reads as
                       failure. The count-up is the card's one motion: it runs
-                      on arrival, and again the moment a ring is tapped. */}
+                      on arrival, and again the moment something is logged. */}
                   <p className="pass__figure">
                     <span className={'pass__count' + (counting ? ' pass__count--pop' : '')}>
                       {shownAchieved}
