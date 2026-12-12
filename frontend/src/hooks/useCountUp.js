@@ -6,7 +6,7 @@ const reduced = () =>
 /**
  * A number that counts to its value over `duration` milliseconds with an
  * exponential ease-out, every time the value changes: on arrival, when the
- * week loads, and again after a log, so a tap on a goal ring is visibly
+ * week loads, and again after a log, so logging from a goal ring is visibly
  * registered on the card. A change of more than one counts the whole way.
  *
  * The first value is not a change — there is nothing to count from — so a page

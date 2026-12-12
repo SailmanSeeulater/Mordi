@@ -52,6 +52,16 @@ describe('LogEntryForm', () => {
     expect(screen.queryByText(NOT_DONE_HINT)).toBeNull();
   });
 
+  it('starts on Good, and pressing the picked mood again keeps it', async () => {
+    renderForm();
+    const good = screen.getByRole('button', { name: 'Good' });
+    expect(good).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(good);
+    expect(good).toHaveAttribute('aria-pressed', 'true');
+    await save();
+    expect(client.post).toHaveBeenCalledWith('/api/behaviors', expect.objectContaining({ mood: 'good' }));
+  });
+
   it('sends completed: true for Did it', async () => {
     const { onSaved } = renderForm();
     await save();

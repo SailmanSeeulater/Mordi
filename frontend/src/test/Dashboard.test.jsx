@@ -42,6 +42,24 @@ async function settle() {
   });
 }
 
+/** A goal's ring, whatever it is saying just now. */
+const ring = (title = 'Morning run') => screen.getByRole('button', { name: new RegExp(`^${title}\\s*\\d+ of \\d+ logged this week`) });
+
+/** The box a ring opens, or null while it is closed. */
+const ringBox = (title = 'Morning run') => screen.queryByRole('dialog', { name: `Log ${title}` });
+
+/** One press on a ring: the first opens its box, the second logs. */
+async function press(el) {
+  fireEvent.click(el);
+  await act(async () => {});
+}
+
+/** The two presses that log a goal from its ring with nothing added. */
+async function logFromRing(title = 'Morning run') {
+  await press(ring(title));
+  await press(ring(title));
+}
+
 describe('Dashboard week count', () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: TODAY });
@@ -53,7 +71,7 @@ describe('Dashboard week count', () => {
     vi.useRealTimers();
   });
 
-  it('counts up to the new total when a goal ring is tapped, and pops while it does', async () => {
+  it('counts up to the new total when a goal is logged from its ring, and pops while it does', async () => {
     loadWith([entry(10, '2026-09-14')]);
     render(
       <MemoryRouter>
@@ -68,8 +86,7 @@ describe('Dashboard week count', () => {
     client.post.mockResolvedValue({ data: { id: 11 } });
     loadWith([entry(10, '2026-09-14'), entry(11, TODAY_ISO)]);
 
-    fireEvent.click(screen.getByRole('button', { name: /Logs it done today/ }));
-    await act(async () => {});
+    await logFromRing();
 
     // The new total is not on screen yet: it is being counted to, with the pop
     // running on the figure.
@@ -96,8 +113,7 @@ describe('Dashboard week count', () => {
     // Two entries land at once, as an undo or a second device can do.
     loadWith([entry(10, '2026-09-14'), entry(11, '2026-09-15'), entry(12, TODAY_ISO)]);
     client.post.mockResolvedValue({ data: { id: 12 } });
-    fireEvent.click(screen.getByRole('button', { name: /Logs it done today/ }));
-    await act(async () => {});
+    await logFromRing();
 
     expect(count().className).toContain('pass__count--pop');
     await act(async () => {
@@ -226,27 +242,6 @@ describe('Dashboard taking back an entry', () => {
     expect(screen.getByText(/Couldn’t remove that entry/)).toBeInTheDocument();
   });
 
-  it('does not log a goal twice from its ring, and offers the form for a note', async () => {
-    loadWith([logged]);
-    render(
-      <MemoryRouter>
-        <Dashboard />
-      </MemoryRouter>,
-    );
-    await settle();
-
-    fireEvent.click(screen.getByRole('button', { name: /Done today/ }));
-    await act(async () => {});
-
-    expect(client.post).not.toHaveBeenCalled();
-    expect(screen.getByText('Already logged Morning run today')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Add a note' }));
-    await act(async () => {});
-    expect(screen.getByRole('dialog', { name: 'Log today' })).toBeInTheDocument();
-    expect(screen.getByText(/Already logged today/)).toBeInTheDocument();
-  });
-
   it('offers Undo after saving from the log form, and Undo takes the entry back', async () => {
     loadWith([]);
     render(
@@ -301,28 +296,433 @@ describe('Dashboard taking back an entry', () => {
     await act(async () => {});
     expect(client.delete).toHaveBeenCalledWith('/api/behaviors/41');
   });
+});
 
-  it('catches a quick second tap before the reload lands', async () => {
-    loadWith([]);
+describe('Dashboard logging from a goal ring', () => {
+  const work = { id: 12, name: 'Work', color: 'blue' };
+  const RUN = GOALS[0];
+  const READ = { id: 2, title: 'Read', category: 'sleep', targetPerWeek: 7, frequency: 'daily' };
+  const logged = {
+    id: 21,
+    goal: { id: 1, title: 'Morning run' },
+    logDate: TODAY_ISO,
+    completed: true,
+    note: 'Morning run',
+    loggedAt: '2026-09-16T07:30:00Z',
+  };
+
+  function serve({ goals = [RUN], behaviors = [], labels = [work] } = {}) {
+    client.get.mockImplementation((url) => {
+      if (url === '/api/goals') return Promise.resolve({ data: goals });
+      if (url === '/api/labels') return Promise.resolve({ data: labels });
+      if (url.startsWith('/api/todos')) return Promise.resolve({ data: [] });
+      return Promise.resolve({ data: behaviors });
+    });
+  }
+
+  const show = async () => {
     render(
       <MemoryRouter>
         <Dashboard />
       </MemoryRouter>,
     );
     await settle();
+  };
 
-    // The reload after the first tap never comes back, so the week still
-    // shows nothing logged when the second tap arrives.
-    client.post.mockResolvedValue({ data: { id: 30 } });
-    client.get.mockImplementation(() => new Promise(() => {}));
-    const ring = screen.getByRole('button', { name: /Logs it done today/ });
-    fireEvent.click(ring);
-    await act(async () => {});
-    fireEvent.click(ring);
-    await act(async () => {});
+  const note = () => screen.getByRole('textbox', { name: 'Note' });
+
+  /** What a ring logs with nothing put in its box. */
+  const bare = {
+    goalId: 1,
+    note: 'Morning run',
+    completed: true,
+    mood: null,
+    logDate: TODAY_ISO,
+    latitude: null,
+    longitude: null,
+    placeName: null,
+    labelId: null,
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: TODAY });
+    localStorage.clear();
+    // The first-run tour is a dialog of its own, with its own keys.
+    localStorage.setItem('mordi-tour:', 'done');
+    vi.clearAllMocks();
+    resetLabelsCache();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('opens a box under the ring on the first press, and saves nothing yet', async () => {
+    serve();
+    await show();
+    expect(ring()).toHaveAttribute('aria-expanded', 'false');
+    expect(ringBox()).toBeNull();
+
+    ring().focus();
+    await press(ring());
+
+    expect(client.post).not.toHaveBeenCalled();
+    expect(ringBox()).toBeInTheDocument();
+    // Not a dialog over the page: nothing is dimmed, and nothing is locked.
+    expect(ringBox()).not.toHaveAttribute('aria-modal');
+    expect(document.querySelector('.app-overlay')).toBeNull();
+    expect(document.body.style.overflow).toBe('');
+    // The ring is now the button that saves, and it still has focus.
+    expect(ring()).toHaveAttribute('aria-expanded', 'true');
+    expect(ring()).toHaveAttribute('aria-controls', ringBox().id);
+    expect(ring()).not.toHaveAttribute('aria-disabled');
+    expect(ring()).toHaveTextContent('Log it');
+    expect(ring()).toHaveAccessibleName(/Press again to log it for today/);
+    expect(ring()).toHaveFocus();
+    // The box holds the fields and nothing to read first.
+    expect(within(ringBox()).queryByText(/to log it for today/)).not.toBeInTheDocument();
+  });
+
+  it('logs the goal with nothing added on the second press, with an Undo', async () => {
+    serve();
+    await show();
+
+    client.post.mockResolvedValue({ data: { ...logged, id: 30 } });
+    serve({ behaviors: [{ ...logged, id: 30 }] });
+    await logFromRing();
 
     expect(client.post).toHaveBeenCalledTimes(1);
-    expect(screen.getByText('Already logged Morning run today')).toBeInTheDocument();
+    expect(client.post).toHaveBeenCalledWith('/api/behaviors', bare);
+    expect(ringBox()).toBeNull();
+    expect(ring()).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByText('Logged Morning run for today')).toBeInTheDocument();
+    // The week follows on the reload.
+    expect(ring()).toHaveAccessibleName(/1 of 3 logged this week\. Done today/);
+
+    client.delete.mockResolvedValue({});
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await act(async () => {});
+    expect(client.delete).toHaveBeenCalledWith('/api/behaviors/30');
+  });
+
+  it('starts from the goal’s usual place', async () => {
+    serve({ goals: [{ ...RUN, placeName: 'Riverside park' }] });
+    await show();
+    client.post.mockResolvedValue({ data: { ...logged, id: 30 } });
+
+    await press(ring());
+    expect(within(ringBox()).getByText('Riverside park')).toBeInTheDocument();
+    await press(ring());
+
+    expect(client.post).toHaveBeenCalledWith('/api/behaviors', { ...bare, placeName: 'Riverside park' });
+  });
+
+  it('sends what was put in the box: a note, a mood, a place and a label', async () => {
+    localStorage.setItem('mordi-last-place', JSON.stringify({ latitude: 52.37, longitude: 4.9, placeName: 'Vondelpark' }));
+    serve();
+    await show();
+    client.post.mockResolvedValue({ data: { ...logged, id: 30 } });
+
+    await press(ring());
+    fireEvent.change(note(), { target: { value: '  Easy 5k by the river  ' } });
+    fireEvent.click(within(ringBox()).getByRole('button', { name: 'Good' }));
+    fireEvent.click(within(ringBox()).getByRole('button', { name: 'Last place' }));
+    fireEvent.click(within(ringBox()).getByRole('button', { name: /^Label/ }));
+    await act(async () => {});
+    // The label picker is drawn outside the box; using it doesn't close it.
+    fireEvent.pointerDown(screen.getByRole('menuitemradio', { name: 'Work' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Work' }));
+    await act(async () => {});
+    expect(ringBox()).toBeInTheDocument();
+    expect(client.post).not.toHaveBeenCalled();
+
+    await press(ring());
+
+    expect(client.post).toHaveBeenCalledWith('/api/behaviors', {
+      goalId: 1,
+      note: 'Easy 5k by the river',
+      completed: true,
+      mood: 'good',
+      logDate: TODAY_ISO,
+      latitude: 52.37,
+      longitude: 4.9,
+      placeName: 'Vondelpark',
+      labelId: 12,
+    });
+    expect(ringBox()).toBeNull();
+  });
+
+  it('lets a picked mood be taken back, so no mood is sent', async () => {
+    serve();
+    await show();
+    client.post.mockResolvedValue({ data: { ...logged, id: 30 } });
+
+    await press(ring());
+    const good = within(ringBox()).getByRole('button', { name: 'Good' });
+    expect(good).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(good);
+    expect(good).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(good);
+    expect(good).toHaveAttribute('aria-pressed', 'false');
+    await press(ring());
+
+    expect(client.post).toHaveBeenCalledWith('/api/behaviors', bare);
+  });
+
+  it('saves on Enter in the note, and hands focus back to the ring', async () => {
+    serve();
+    await show();
+    client.post.mockResolvedValue({ data: { ...logged, id: 30 } });
+
+    await press(ring());
+    note().focus();
+    fireEvent.change(note(), { target: { value: 'Intervals' } });
+    fireEvent.keyDown(note(), { key: 'Enter' });
+    await act(async () => {});
+
+    expect(client.post).toHaveBeenCalledWith('/api/behaviors', { ...bare, note: 'Intervals' });
+    expect(ringBox()).toBeNull();
+    expect(ring()).toHaveFocus();
+  });
+
+  it('keeps the ring from saving a goal already logged today until something is filled in', async () => {
+    serve({ behaviors: [logged] });
+    await show();
+    expect(ring()).toHaveAccessibleName(/Done today/);
+
+    await press(ring());
+    expect(within(ringBox()).queryByText(/Already logged today/)).not.toBeInTheDocument();
+    expect(ring()).toHaveAccessibleName(/Already logged today/);
+    expect(ring()).toHaveAttribute('aria-disabled', 'true');
+
+    // A stray extra press, and Enter in the empty note, add nothing.
+    await press(ring());
+    fireEvent.keyDown(note(), { key: 'Enter' });
+    await act(async () => {});
+    expect(client.post).not.toHaveBeenCalled();
+    expect(ringBox()).toBeInTheDocument();
+
+    // Spaces are not a note.
+    fireEvent.change(note(), { target: { value: '   ' } });
+    expect(ring()).toHaveAttribute('aria-disabled', 'true');
+
+    fireEvent.change(note(), { target: { value: 'Second lap' } });
+    expect(ring()).not.toHaveAttribute('aria-disabled');
+    client.post.mockResolvedValue({ data: { ...logged, id: 31, note: 'Second lap' } });
+    await press(ring());
+
+    expect(client.post).toHaveBeenCalledTimes(1);
+    expect(client.post).toHaveBeenCalledWith('/api/behaviors', { ...bare, note: 'Second lap' });
+    expect(ringBox()).toBeNull();
+  });
+
+  it('does not count a usual place as something filled in, but does count a mood', async () => {
+    serve({ goals: [{ ...RUN, placeName: 'Riverside park' }], behaviors: [logged] });
+    await show();
+
+    await press(ring());
+    expect(ring()).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(within(ringBox()).getByRole('button', { name: 'Great' }));
+    expect(ring()).not.toHaveAttribute('aria-disabled');
+    fireEvent.click(within(ringBox()).getByRole('button', { name: 'Great' }));
+    expect(ring()).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('catches a quick return to the ring before the reload lands', async () => {
+    serve();
+    await show();
+
+    // The reload after the first log never comes back, so the week still
+    // shows nothing logged when the ring is pressed again.
+    client.post.mockResolvedValue({ data: { id: 30 } });
+    client.get.mockImplementation(() => new Promise(() => {}));
+    await logFromRing();
+    expect(client.post).toHaveBeenCalledTimes(1);
+
+    await press(ring());
+    expect(ring()).toHaveAccessibleName(/Already logged today/);
+    expect(ring()).toHaveAttribute('aria-disabled', 'true');
+    await press(ring());
+
+    expect(client.post).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes on Escape without saving, and hands focus back to the ring', async () => {
+    serve();
+    await show();
+
+    await press(ring());
+    note().focus();
+    fireEvent.change(note(), { target: { value: 'Not this one' } });
+    fireEvent.keyDown(note(), { key: 'Escape' });
+    await act(async () => {});
+
+    expect(ringBox()).toBeNull();
+    expect(ring()).toHaveFocus();
+    expect(ring()).toHaveAttribute('aria-expanded', 'false');
+    expect(client.post).not.toHaveBeenCalled();
+
+    // Opened again, it starts empty.
+    await press(ring());
+    expect(note()).toHaveValue('');
+  });
+
+  it('closes on a press anywhere outside the ring and the box, without saving', async () => {
+    serve();
+    await show();
+
+    await press(ring());
+    // Inside the box, and on the ring itself, it stays.
+    fireEvent.pointerDown(note());
+    fireEvent.pointerDown(ring());
+    fireEvent.pointerUp(ring());
+    expect(ringBox()).toBeInTheDocument();
+
+    fireEvent.pointerDown(document.querySelector('.pass'));
+    await act(async () => {});
+
+    expect(ringBox()).toBeNull();
+    expect(client.post).not.toHaveBeenCalled();
+  });
+
+  it('closes on Cancel without saving', async () => {
+    serve();
+    await show();
+
+    await press(ring());
+    fireEvent.click(within(ringBox()).getByRole('button', { name: 'Cancel' }));
+    await act(async () => {});
+
+    expect(ringBox()).toBeNull();
+    expect(ring()).toHaveFocus();
+    expect(client.post).not.toHaveBeenCalled();
+  });
+
+  it('closes when a dialog opens', async () => {
+    serve();
+    await show();
+
+    await press(ring());
+    fireEvent.click(screen.getByRole('button', { name: 'Log today' }));
+    await act(async () => {});
+
+    expect(ringBox()).toBeNull();
+    expect(screen.getByRole('dialog', { name: 'Log today' })).toBeInTheDocument();
+    expect(client.post).not.toHaveBeenCalled();
+  });
+
+  it('closes when focus goes into a dialog opened from anywhere else', async () => {
+    serve();
+    await show();
+    await press(ring());
+
+    // A dialog some other part of the page opened, as Modal draws one.
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+    dialog.innerHTML = '<button type="button">Close</button>';
+    document.body.append(dialog);
+    await act(async () => dialog.querySelector('button').focus());
+
+    expect(ringBox()).toBeNull();
+    expect(client.post).not.toHaveBeenCalled();
+    dialog.remove();
+  });
+
+  it('keeps the box open, with what was typed, when the save fails', async () => {
+    serve();
+    await show();
+    client.post.mockRejectedValue(new Error('offline'));
+
+    await press(ring());
+    fireEvent.change(note(), { target: { value: 'Hill repeats' } });
+    await press(ring());
+
+    expect(client.post).toHaveBeenCalledTimes(1);
+    expect(ringBox()).toBeInTheDocument();
+    expect(within(ringBox()).getByRole('alert')).toHaveTextContent('Couldn’t log that. Check your connection and try again.');
+    expect(note()).toHaveValue('Hill repeats');
+    expect(ring()).toHaveAttribute('aria-expanded', 'true');
+
+    // And the ring saves it on the next press.
+    client.post.mockResolvedValue({ data: { ...logged, id: 30, note: 'Hill repeats' } });
+    await press(ring());
+    expect(client.post).toHaveBeenLastCalledWith('/api/behaviors', { ...bare, note: 'Hill repeats' });
+    expect(ringBox()).toBeNull();
+  });
+
+  it('has one box at a time: another ring takes it over', async () => {
+    serve({ goals: [RUN, READ] });
+    await show();
+
+    await press(ring());
+    fireEvent.change(note(), { target: { value: 'For the run' } });
+    // A real press on the other ring is a pointer down, then the click.
+    fireEvent.pointerDown(ring('Read'));
+    fireEvent.pointerUp(ring('Read'));
+    await press(ring('Read'));
+
+    expect(ringBox()).toBeNull();
+    expect(ringBox('Read')).toBeInTheDocument();
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(note()).toHaveValue('');
+    expect(ring()).toHaveAttribute('aria-expanded', 'false');
+    expect(ring('Read')).toHaveAttribute('aria-expanded', 'true');
+    expect(client.post).not.toHaveBeenCalled();
+  });
+
+  it('closes when its ring is dragged, and the drag is not a press', async () => {
+    serve({ goals: [RUN, READ] });
+    await show();
+
+    // jsdom has no layout, so nothing is ever under the pointer.
+    document.elementFromPoint = () => null;
+    await press(ring());
+    fireEvent.pointerDown(ring(), { button: 0, clientX: 10, clientY: 10, pointerId: 1 });
+    // Under the threshold it is still a press.
+    fireEvent.pointerMove(window, { clientX: 14, clientY: 10, pointerId: 1 });
+    expect(ringBox()).toBeInTheDocument();
+    fireEvent.pointerMove(window, { clientX: 60, clientY: 10, pointerId: 1 });
+    expect(ringBox()).toBeNull();
+
+    // Let go over the same ring: the click that follows opens nothing.
+    fireEvent.pointerUp(window, { pointerId: 1 });
+    await press(ring());
+    expect(ringBox()).toBeNull();
+    expect(client.post).not.toHaveBeenCalled();
+
+    // The next press is a press again.
+    fireEvent.pointerDown(ring(), { button: 0, clientX: 10, clientY: 10, pointerId: 2 });
+    fireEvent.pointerUp(window, { pointerId: 2 });
+    await press(ring());
+    expect(ringBox()).toBeInTheDocument();
+    delete document.elementFromPoint;
+  });
+
+  it('still moves a ring with the arrow keys while its box is open', async () => {
+    serve({ goals: [RUN, READ] });
+    await show();
+
+    await press(ring());
+    expect(ring().style.order).toBe('0');
+    fireEvent.keyDown(ring(), { key: 'ArrowRight' });
+    expect(ring().style.order).toBe('1');
+    expect(ringBox()).toBeInTheDocument();
+  });
+
+  it('takes Tab from the ring into the box, and Shift+Tab back out to the ring', async () => {
+    serve({ goals: [RUN, READ] });
+    await show();
+
+    ring().focus();
+    await press(ring());
+    fireEvent.keyDown(ring(), { key: 'Tab' });
+    expect(note()).toHaveFocus();
+
+    const cancel = within(ringBox()).getByRole('button', { name: 'Cancel' });
+    cancel.focus();
+    fireEvent.keyDown(cancel, { key: 'Tab', shiftKey: true });
+    expect(ring()).toHaveFocus();
   });
 });
 

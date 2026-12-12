@@ -23,7 +23,7 @@ export const NAV = {
 export const HERO = {
   title: 'Goals you set. A week that keeps count.',
   sub:
-    'Give each goal a number of days a week, then log it in one tap. Mordi measures your week against that number, not against a streak it made up.',
+    'Give each goal a number of days a week, then log it in two taps. Mordi measures your week against that number, not against a streak it made up.',
   primary: 'Create an account',
   // The demo: a real account with a sample fortnight in it, no email asked.
   tryIt: 'Try it first',
@@ -45,9 +45,9 @@ export const HOW = {
     },
     {
       id: 'log',
-      title: 'Log it in one tap',
+      title: 'Log it in two taps',
       body:
-        'Tap Log today, choose how it felt, and add a note if you want one. That’s the whole entry.',
+        'Tap a goal’s ring, then tap it again. Or tap Log today, choose how it felt, and add a note if you want one. That’s the whole entry.',
     },
     {
       id: 'week',
