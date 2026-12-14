@@ -25,10 +25,10 @@ export const HERO = {
   sub:
     'Give each goal a number of days a week, then log it in two taps. Mordi measures your week against that number, not against a streak it made up.',
   primary: 'Create an account',
-  // The demo: a real account with a sample fortnight in it, no email asked.
+  // The demo: a real account, empty as a new one is, no email asked.
   tryIt: 'Try it first',
   trying: 'Opening the demo…',
-  tryNote: 'No email needed. The demo comes with two weeks of sample data and is deleted after seven days, unless you save it.',
+  tryNote: 'No email needed. The demo starts empty, like a new account, and is deleted after seven days unless you save it.',
 };
 
 export const HOW = {
@@ -165,7 +165,7 @@ export const FAQ = {
   items: [
     {
       q: 'Can I try it before signing up?',
-      a: 'Yes. "Try it first" opens a demo with two weeks of sample data, no email needed. It works like a real account, except sharing goals, connecting a Google Calendar and reminders, which need a saved one. The demo is deleted after seven days; save it any time before then and everything in it stays.',
+      a: 'Yes. "Try it first" opens a demo with no email needed. It starts empty, as a new account does, and works like a real one, except sharing goals, connecting a Google Calendar and reminders, which need a saved one. The demo is deleted after seven days; save it any time before then and everything in it stays.',
     },
     {
       q: 'Is there a phone app?',

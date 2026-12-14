@@ -11,7 +11,6 @@ import com.mordi.backend.model.User;
 import com.mordi.backend.repository.UserRepository;
 import java.time.Clock;
 import java.time.Duration;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
@@ -54,7 +53,6 @@ public class GuestService {
     private final JwtUtil jwtUtil;
     private final RefreshTokenService refreshTokens;
     private final ActivityService activity;
-    private final GuestSampleWeek sampleWeek;
     private final EmailVerificationService verification;
     private final Clock clock;
     private final Duration lifetime;
@@ -67,11 +65,10 @@ public class GuestService {
             JwtUtil jwtUtil,
             RefreshTokenService refreshTokens,
             ActivityService activity,
-            GuestSampleWeek sampleWeek,
             EmailVerificationService verification,
             @Value("${mordi.guest.days:7}") int days,
             @Value("${mordi.guest.max-live:500}") int maxLive) {
-        this(users, encoder, jwtUtil, refreshTokens, activity, sampleWeek, verification, Clock.systemDefaultZone(),
+        this(users, encoder, jwtUtil, refreshTokens, activity, verification, Clock.systemDefaultZone(),
             Duration.ofDays(days), maxLive);
     }
 
@@ -82,7 +79,6 @@ public class GuestService {
             JwtUtil jwtUtil,
             RefreshTokenService refreshTokens,
             ActivityService activity,
-            GuestSampleWeek sampleWeek,
             EmailVerificationService verification,
             Clock clock,
             Duration lifetime,
@@ -92,7 +88,6 @@ public class GuestService {
         this.jwtUtil = jwtUtil;
         this.refreshTokens = refreshTokens;
         this.activity = activity;
-        this.sampleWeek = sampleWeek;
         this.verification = verification;
         this.clock = clock;
         this.lifetime = lifetime;
@@ -107,7 +102,8 @@ public class GuestService {
     }
 
     /**
-     * Opens a guest account, filled with a sample week unless asked not to.
+     * Opens a guest account. It starts empty, exactly as a new sign-up does,
+     * so the first thing a guest sees is what anyone sees on their first day.
      * Server timestamps carry no zone (see User.createdAt), so guest_until is
      * in the server's own time, as every other is.
      */
@@ -132,9 +128,6 @@ public class GuestService {
         user.setGuestUntil(now.plus(lifetime));
         users.save(user);
 
-        if (request == null || !Boolean.FALSE.equals(request.getSample())) {
-            sampleWeek.fill(user, LocalDate.now(clock.withZone(zone)));
-        }
         activity.markActive(user);
         return AuthResponse.of(jwtUtil.generateToken(user.getEmail(), user.getId()), user);
     }

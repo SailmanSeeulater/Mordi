@@ -50,9 +50,9 @@ function browserZone() {
   }
 }
 
-/** Opens a guest account with the sample fortnight. Resolves to the session. */
+/** Opens a guest account, empty as a new sign-up is. Resolves to the session. */
 export async function startGuest() {
-  const res = await client.post('/api/auth/guest', { timeZone: browserZone(), sample: true });
+  const res = await client.post('/api/auth/guest', { timeZone: browserZone() });
   return res.data;
 }
 
