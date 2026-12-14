@@ -55,8 +55,11 @@ services:
       SPRING_DATA_REDIS_PORT: 6379
       MORDI_JWT_SECRET: ${JWT_SECRET}
       MORDI_JWT_EXPIRATION: 900000
-      # Email through Resend; optional. Without the key, mail is logged by
-      # the backend instead of sent. APP_URL is where emailed links point.
+      # Email through Resend. Needed in production: a new account confirms
+      # its address by an emailed link before it can use the app, so without
+      # the key nobody new gets in. Locally it can stay empty; the backend
+      # then logs mail instead of sending it. APP_URL is where emailed links
+      # point.
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       MAIL_FROM: "${MAIL_FROM:-Mordi <hello@latesailor.dev>}"
       APP_URL: ${APP_URL:-https://mordi.latesailor.dev}

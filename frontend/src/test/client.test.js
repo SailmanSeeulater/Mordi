@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AxiosError } from 'axios';
-import client, { SESSION_EXPIRED } from '../api/client';
+import client, { EMAIL_UNVERIFIED, SESSION_EXPIRED } from '../api/client';
 
 /*
  * The API client's session renewal, against a fake transport. Every request
@@ -66,6 +66,55 @@ describe('the request interceptor', () => {
   });
 });
 
+describe('an account whose email is not confirmed', () => {
+  it('announces the server’s refusal, so the app can show "check your email"', async () => {
+    const heard = vi.fn();
+    window.addEventListener(EMAIL_UNVERIFIED, heard);
+    try {
+      route = () => ({
+        status: 403,
+        data: { status: 403, unverified: true, error: 'Confirm your email address to use Mordi.' },
+      });
+
+      await expect(client.get('/api/goals')).rejects.toMatchObject({ response: { status: 403 } });
+
+      expect(heard).toHaveBeenCalledTimes(1);
+      // Not a session problem: nothing is refreshed and nobody is signed out.
+      expect(calls.map((c) => c.url)).toEqual(['/api/goals']);
+    } finally {
+      window.removeEventListener(EMAIL_UNVERIFIED, heard);
+    }
+  });
+
+  it('says nothing for any other 403', async () => {
+    const heard = vi.fn();
+    window.addEventListener(EMAIL_UNVERIFIED, heard);
+    try {
+      route = () => ({ status: 403, data: { status: 403, error: 'Not yours' } });
+
+      await expect(client.get('/api/goals/9')).rejects.toMatchObject({ response: { status: 403 } });
+
+      expect(heard).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener(EMAIL_UNVERIFIED, heard);
+    }
+  });
+
+  it('keeps what a refresh says about it', async () => {
+    localStorage.setItem('token', 'expired-token');
+    route = (config) =>
+      config.url === '/api/auth/refresh'
+        ? { status: 200, data: { token: 'good-token', email: 'new@mordi.com', name: 'New', emailVerified: false } }
+        : config.headers?.Authorization === 'Bearer good-token'
+          ? { status: 200, data: {} }
+          : { status: 401 };
+
+    await client.get('/api/account/verification');
+
+    expect(JSON.parse(localStorage.getItem('user')).emailVerified).toBe(false);
+  });
+});
+
 describe('renewing an expired session', () => {
   beforeEach(() => {
     localStorage.setItem('token', 'expired-token');
@@ -87,7 +136,12 @@ describe('renewing an expired session', () => {
 
     await client.get('/api/goals');
     expect(localStorage.getItem('token')).toBe('good-token');
-    expect(JSON.parse(localStorage.getItem('user'))).toEqual({ email: 'me@mordi.com', name: 'Me', guestUntil: null });
+    expect(JSON.parse(localStorage.getItem('user'))).toEqual({
+      email: 'me@mordi.com',
+      name: 'Me',
+      guestUntil: null,
+      emailVerified: true,
+    });
 
     calls = [];
     await client.get('/api/notes');

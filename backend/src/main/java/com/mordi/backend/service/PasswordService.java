@@ -7,6 +7,7 @@ import com.mordi.backend.model.User;
 import com.mordi.backend.model.UserToken;
 import com.mordi.backend.repository.UserRepository;
 import java.time.Duration;
+import java.time.LocalDateTime;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -79,6 +80,12 @@ public class PasswordService {
     @Transactional
     public void reset(String rawToken, String newPassword) {
         User user = tokens.consume(rawToken, UserToken.Purpose.PASSWORD_RESET);
+        // The reset link went to this address and came back, which is all a
+        // verification link proves. Someone whose address was signed up by a
+        // stranger takes the account over this way, verified and theirs.
+        if (user.isAwaitingVerification()) {
+            user.setEmailVerifiedAt(LocalDateTime.now());
+        }
         user.setPassword(encoder.encode(newPassword));
         users.save(user);
         sessions.revokeAllFor(user);

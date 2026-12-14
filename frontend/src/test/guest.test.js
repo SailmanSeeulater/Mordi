@@ -52,7 +52,12 @@ describe('guest helpers', () => {
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       sample: true,
     });
-    expect(sessionUser(session)).toEqual({ email: 'g@guest.invalid', name: 'Guest', guestUntil: 'x' });
+    expect(sessionUser(session)).toEqual({
+      email: 'g@guest.invalid',
+      name: 'Guest',
+      guestUntil: 'x',
+      emailVerified: true,
+    });
   });
 
   it('passes on the server’s reason when the demo is busy or used up', () => {
@@ -64,6 +69,16 @@ describe('guest helpers', () => {
   });
 
   it('keeps a saved account without a deletion day', () => {
-    expect(sessionUser({ email: 'a@b.c', name: 'A' })).toEqual({ email: 'a@b.c', name: 'A', guestUntil: null });
+    expect(sessionUser({ email: 'a@b.c', name: 'A' })).toEqual({
+      email: 'a@b.c',
+      name: 'A',
+      guestUntil: null,
+      emailVerified: true,
+    });
+  });
+
+  it('keeps the server’s word that an address is not confirmed yet', () => {
+    expect(sessionUser({ email: 'a@b.c', name: 'A', emailVerified: false }).emailVerified).toBe(false);
+    expect(sessionUser({ email: 'a@b.c', name: 'A', emailVerified: true }).emailVerified).toBe(true);
   });
 });

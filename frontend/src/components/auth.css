@@ -104,3 +104,9 @@
   .auth__panel .app-form { padding: 20px 20px 4px; }
   .auth__foot { padding: 14px 20px 20px; }
 }
+
+/* "Check your email": the quieter ways out, under the main button. */
+.auth__options {
+  margin: 14px 0 12px;
+  line-height: 1.6;
+}

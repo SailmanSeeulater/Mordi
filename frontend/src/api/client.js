@@ -6,6 +6,13 @@ export const SESSION_EXPIRED = "mordi:session-expired";
 /** Fired to open the "Save your account" dialog; detail.reason says why. See lib/guest. */
 export const SAVE_ACCOUNT = "mordi:save-account";
 
+/**
+ * Fired when the server turns a request away because the account's email
+ * address is not confirmed yet. AuthProvider listens, and the app shows
+ * "check your email" in place of whatever page asked.
+ */
+export const EMAIL_UNVERIFIED = "mordi:email-unverified";
+
 const client = axios.create({
   baseURL: "",
   // The refresh token travels in an httpOnly cookie. Same-origin requests send
@@ -47,10 +54,13 @@ function refreshSession() {
     refreshing = client
       .post("/api/auth/refresh")
       .then((res) => {
-        const { token, email, name, guestUntil } = res.data ?? {};
+        const { token, email, name, guestUntil, emailVerified } = res.data ?? {};
         if (!token) throw new Error("refresh returned no token");
         localStorage.setItem("token", token);
-        localStorage.setItem("user", JSON.stringify({ email, name, guestUntil: guestUntil ?? null }));
+        localStorage.setItem(
+          "user",
+          JSON.stringify({ email, name, guestUntil: guestUntil ?? null, emailVerified: emailVerified !== false }),
+        );
         return token;
       })
       .catch((error) => {
@@ -97,6 +107,12 @@ client.interceptors.response.use(
       window.dispatchEvent(
         new CustomEvent(SAVE_ACCOUNT, { detail: { reason: response.data.error ?? "" } }),
       );
+    }
+
+    // The account has not confirmed its email address. The stored session
+    // may not know that yet (it was verified-looking, or made elsewhere).
+    if (response?.status === 403 && response.data?.unverified) {
+      window.dispatchEvent(new Event(EMAIL_UNVERIFIED));
     }
 
     const retryable =

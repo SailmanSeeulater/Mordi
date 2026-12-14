@@ -18,6 +18,14 @@ public class AuthResponse {
      */
     private LocalDateTime guestUntil;
 
+    /**
+     * False only for an account whose address is still waiting to be
+     * confirmed: the app shows "check your email" instead of itself, and the
+     * server refuses everything else such an account asks for. True for a
+     * guest, which has no address to confirm.
+     */
+    private boolean emailVerified;
+
     public AuthResponse(String token, String email, String name) {
         this.token = token;
         this.email = email;
@@ -28,6 +36,7 @@ public class AuthResponse {
     public static AuthResponse of(String token, User user) {
         AuthResponse body = new AuthResponse(token, user.getEmail(), user.getName());
         body.setGuestUntil(user.getGuestUntil());
+        body.setEmailVerified(!user.isAwaitingVerification());
         return body;
     }
 }

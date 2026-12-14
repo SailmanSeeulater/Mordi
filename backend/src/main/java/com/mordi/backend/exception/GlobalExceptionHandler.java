@@ -147,6 +147,13 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage());
     }
 
+    // Asked for the confirmation email again too soon or too often. The
+    // message says which, and is written to be shown as-is.
+    @ExceptionHandler(VerificationEmailLimitException.class)
+    public ResponseEntity<Map<String, Object>> handleVerificationEmailLimit(VerificationEmailLimitException ex) {
+        return buildResponse(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage());
+    }
+
     @ExceptionHandler(PushEndpointTakenException.class)
     public ResponseEntity<Map<String, Object>> handlePushEndpointTaken(PushEndpointTakenException ex) {
         return buildResponse(HttpStatus.CONFLICT, ex.getMessage());

@@ -20,6 +20,19 @@ class AccountEmailsTest {
     }
 
     @Test
+    void theVerificationEmailCarriesTheLinkTheLimitAndAWayOut() {
+        String link = "https://mordi.test/verify-email#abc_DEF-123";
+        Email email = AccountEmails.verifyEmail("ana@example.com", "<i>Ana</i>", link, Duration.ofHours(24));
+
+        assertThat(email.to()).isEqualTo("ana@example.com");
+        assertThat(email.subject()).containsIgnoringCase("confirm");
+        assertThat(email.text()).startsWith("Hi <i>Ana</i>,").contains(link).contains("24 hours")
+            .contains("didn't sign up");
+        assertThat(email.html()).contains("href=\"" + link + "\"").contains("24 hours")
+            .contains("didn't sign up").contains("&lt;i&gt;Ana&lt;/i&gt;").doesNotContain("<i>Ana");
+    }
+
+    @Test
     void aNameIsShownInTheHtmlNeverRunAsIt() {
         Email email = AccountEmails.passwordReset("ana@example.com", "<b>Ana</b> & co", LINK, Duration.ofMinutes(30));
 

@@ -68,6 +68,17 @@ public class UserTokenService {
     }
 
     /**
+     * How many tokens of this kind this person was issued within the last
+     * {@code window}, spent and retired ones included: each stands for one
+     * email sent, which is what a daily cap counts.
+     */
+    @Transactional(readOnly = true)
+    public long countIssuedWithin(User user, UserToken.Purpose purpose, Duration window) {
+        return repository.countByUserAndPurposeAndCreatedAtAfter(
+            user, purpose, LocalDateTime.now(clock).minus(window));
+    }
+
+    /**
      * Spends a token and returns whose it was. Unknown, expired, used and
      * wrong-purpose tokens all fail the same way.
      */

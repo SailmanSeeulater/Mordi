@@ -3,6 +3,8 @@ package com.mordi.backend.config;
 import com.mordi.backend.model.User;
 import com.mordi.backend.repository.UserRepository;
 import com.mordi.backend.service.ActivityService;
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -67,6 +69,36 @@ class JwtFilterTest {
 
         assertThat(auth).isNotNull();
         assertThat(auth.getPrincipal()).isEqualTo("me@mordi.com");
+    }
+
+    @Test
+    void anAccountAwaitingVerificationIsMarkedSoItCanBeTurnedAway() throws Exception {
+        // account() leaves email_verified_at null: nobody has opened the link.
+        when(users.findByEmail("me@mordi.com")).thenReturn(Optional.of(account(7L, "me@mordi.com")));
+
+        Authentication auth = run(jwt.generateToken("me@mordi.com", 7L));
+
+        assertThat(List.copyOf(auth.getAuthorities())).isEqualTo(List.of(UnverifiedFilter.UNVERIFIED));
+    }
+
+    @Test
+    void aVerifiedAccountCarriesNoMark() throws Exception {
+        User me = account(7L, "me@mordi.com");
+        me.setEmailVerifiedAt(LocalDateTime.now());
+        when(users.findByEmail("me@mordi.com")).thenReturn(Optional.of(me));
+
+        assertThat(run(jwt.generateToken("me@mordi.com", 7L)).getAuthorities()).isEmpty();
+    }
+
+    @Test
+    void aGuestIsMarkedAGuestAndNeverUnverified() throws Exception {
+        User guest = account(7L, "guest-1@guest.invalid");
+        guest.setGuestUntil(LocalDateTime.now().plusDays(7));
+        when(users.findByEmail("guest-1@guest.invalid")).thenReturn(Optional.of(guest));
+
+        Authentication auth = run(jwt.generateToken("guest-1@guest.invalid", 7L));
+
+        assertThat(List.copyOf(auth.getAuthorities())).isEqualTo(List.of(GuestFilter.GUEST));
     }
 
     @Test

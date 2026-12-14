@@ -63,7 +63,15 @@ export function startGuestError(error) {
   return 'Couldn’t open the demo just now. Check your connection and try again in a moment.';
 }
 
-/** What a session reply is kept as in this browser. */
+/**
+ * What a session reply is kept as in this browser. emailVerified is false
+ * only when the server says so: see needsVerification in lib/account.
+ */
 export function sessionUser(data) {
-  return { email: data.email, name: data.name, guestUntil: data.guestUntil ?? null };
+  return {
+    email: data.email,
+    name: data.name,
+    guestUntil: data.guestUntil ?? null,
+    emailVerified: data.emailVerified !== false,
+  };
 }

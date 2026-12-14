@@ -53,7 +53,10 @@ describe('GuestBanner', () => {
 
   it('saves the account and keeps the session going as the real one', async () => {
     useAuth.mockReturnValue({ user: GUEST, login });
-    client.post.mockResolvedValue({ data: { token: 'new', email: 'ana@example.com', name: 'Ana', guestUntil: null } });
+    // A saved account's address has still to be confirmed, like any sign-up's.
+    client.post.mockResolvedValue({
+      data: { token: 'new', email: 'ana@example.com', name: 'Ana', guestUntil: null, emailVerified: false },
+    });
     renderBanner();
 
     fireEvent.click(screen.getByRole('button', { name: 'Save my account' }));
@@ -63,7 +66,10 @@ describe('GuestBanner', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Save my account' }).at(-1));
 
     await waitFor(() =>
-      expect(login).toHaveBeenCalledWith({ email: 'ana@example.com', name: 'Ana', guestUntil: null }, 'new'),
+      expect(login).toHaveBeenCalledWith(
+        { email: 'ana@example.com', name: 'Ana', guestUntil: null, emailVerified: false },
+        'new',
+      ),
     );
     expect(client.post).toHaveBeenCalledWith('/api/account/claim', {
       name: 'Ana',

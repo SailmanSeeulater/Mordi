@@ -66,11 +66,15 @@ export default function SaveAccountForm({ onSaved }) {
           id="save-email"
           type="email"
           autoComplete="email"
+          aria-describedby="save-email-hint"
           placeholder="you@example.com"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           required
         />
+        <p id="save-email-hint" className="app-field__hint">
+          We’ll email a link to confirm it.
+        </p>
       </div>
       <div className="app-field">
         <label htmlFor="save-password">Password</label>

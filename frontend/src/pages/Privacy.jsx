@@ -101,7 +101,7 @@ export default function Privacy() {
       <h2>How we use it</h2>
       <ul>
         <li>To run Mordi for you: show your week, keep your devices in step, send the reminders you asked for, and carry messages in shared goals.</li>
-        <li>To send account email: password reset links, and confirmation when an account is deleted. No newsletters or marketing.</li>
+        <li>To send account email: a link to confirm your address when you sign up, password reset links, and confirmation when an account is deleted. No newsletters or marketing.</li>
         <li>To keep Mordi secure and working: stop abuse, limit repeated attempts and fix bugs.</li>
         <li>To see how many people use Mordi and how often, as totals and page-visit counts, never as a record of anyone in particular.</li>
       </ul>
