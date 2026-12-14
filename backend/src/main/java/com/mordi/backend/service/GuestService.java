@@ -55,6 +55,7 @@ public class GuestService {
     private final RefreshTokenService refreshTokens;
     private final ActivityService activity;
     private final GuestSampleWeek sampleWeek;
+    private final EmailVerificationService verification;
     private final Clock clock;
     private final Duration lifetime;
     private final int maxLive;
@@ -67,9 +68,10 @@ public class GuestService {
             RefreshTokenService refreshTokens,
             ActivityService activity,
             GuestSampleWeek sampleWeek,
+            EmailVerificationService verification,
             @Value("${mordi.guest.days:7}") int days,
             @Value("${mordi.guest.max-live:500}") int maxLive) {
-        this(users, encoder, jwtUtil, refreshTokens, activity, sampleWeek, Clock.systemDefaultZone(),
+        this(users, encoder, jwtUtil, refreshTokens, activity, sampleWeek, verification, Clock.systemDefaultZone(),
             Duration.ofDays(days), maxLive);
     }
 
@@ -81,6 +83,7 @@ public class GuestService {
             RefreshTokenService refreshTokens,
             ActivityService activity,
             GuestSampleWeek sampleWeek,
+            EmailVerificationService verification,
             Clock clock,
             Duration lifetime,
             int maxLive) {
@@ -90,6 +93,7 @@ public class GuestService {
         this.refreshTokens = refreshTokens;
         this.activity = activity;
         this.sampleWeek = sampleWeek;
+        this.verification = verification;
         this.clock = clock;
         this.lifetime = lifetime;
         this.maxLive = maxLive;
@@ -139,6 +143,11 @@ public class GuestService {
      * Saves a guest account: gives it the person's own address, password and
      * name, and stops it being deleted. Every session the guest had ends; the
      * caller hands back a fresh one for this device, exactly as a sign-up does.
+     *
+     * And exactly as a sign-up, the address has to be confirmed before the
+     * account can be used again: otherwise "Try it, then save under any
+     * address" would be the way around verification. Nothing made in the demo
+     * is lost while it waits.
      */
     @Transactional
     public AuthResponse claim(String guestEmail, AuthRequest request) {
@@ -161,7 +170,9 @@ public class GuestService {
         user.setTermsVersion(AuthService.TERMS_VERSION);
         user.setTermsAcceptedAt(LocalDateTime.now(clock));
         user.setGuestUntil(null);
+        user.setEmailVerifiedAt(null);
         users.save(user);
+        verification.begin(user);
         return AuthResponse.of(jwtUtil.generateToken(user.getEmail(), user.getId()), user);
     }
 

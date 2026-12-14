@@ -105,6 +105,14 @@ class UserTokenServiceTest {
     }
 
     @Test
+    void countsWhatWasIssuedInAWindowByAskingForEverythingSinceItsStart() {
+        LocalDateTime dayAgo = LocalDateTime.ofInstant(T0, UTC).minusDays(1);
+        when(repository.countByUserAndPurposeAndCreatedAtAfter(me, PASSWORD_RESET, dayAgo)).thenReturn(3L);
+
+        assertThat(at(T0).countIssuedWithin(me, PASSWORD_RESET, Duration.ofDays(1))).isEqualTo(3);
+    }
+
+    @Test
     void consumeReturnsWhoseItWasAndMarksItUsed() {
         String raw = at(T0).issue(me, PASSWORD_RESET, TTL);
 

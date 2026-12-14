@@ -31,6 +31,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -46,12 +47,13 @@ class GuestServiceTest {
     @Mock private RefreshTokenService refreshTokens;
     @Mock private ActivityService activity;
     @Mock private GuestSampleWeek sampleWeek;
+    @Mock private EmailVerificationService verification;
 
     private GuestService service;
 
     @BeforeEach
     void setUp() {
-        service = new GuestService(users, encoder, jwt, refreshTokens, activity, sampleWeek,
+        service = new GuestService(users, encoder, jwt, refreshTokens, activity, sampleWeek, verification,
             Clock.fixed(NOW, ZoneOffset.UTC), Duration.ofDays(7), 500);
     }
 
@@ -83,6 +85,10 @@ class GuestServiceTest {
         assertThat(guest.getTermsVersion()).isEqualTo(AuthService.TERMS_VERSION);
         assertThat(body.getGuestUntil()).isEqualTo(NOW_LOCAL.plusDays(7));
         assertThat(body.getToken()).isEqualTo("token");
+        // No address, so nothing to confirm and no email: a guest goes straight in.
+        assertThat(guest.isAwaitingVerification()).isFalse();
+        assertThat(body.isEmailVerified()).isTrue();
+        verifyNoInteractions(verification);
     }
 
     @Test
@@ -158,6 +164,22 @@ class GuestServiceTest {
     }
 
     @Test
+    void savingAGuestAccountAsksTheNewAddressToBeConfirmed() {
+        User guest = guest();
+        // Even if something had marked the guest row verified.
+        guest.setEmailVerifiedAt(NOW_LOCAL.minusDays(1));
+        when(users.findByEmail(guest.getEmail())).thenReturn(Optional.of(guest));
+        when(encoder.encode(anyString())).thenReturn("hash");
+
+        AuthResponse body = service.claim(guest.getEmail(), claim("ana@example.com", "Ana"));
+
+        assertThat(guest.getEmailVerifiedAt()).isNull();
+        assertThat(guest.isAwaitingVerification()).isTrue();
+        assertThat(body.isEmailVerified()).isFalse();
+        verify(verification).begin(guest);
+    }
+
+    @Test
     void savingWithNoNameUsesTheAddress() {
         User guest = guest();
         when(users.findByEmail(guest.getEmail())).thenReturn(Optional.of(guest));
@@ -177,6 +199,7 @@ class GuestServiceTest {
             .isInstanceOf(EmailAlreadyExistsException.class);
         assertThat(guest.isGuest()).isTrue();
         verify(users, never()).save(any());
+        verifyNoInteractions(verification);
     }
 
     @Test

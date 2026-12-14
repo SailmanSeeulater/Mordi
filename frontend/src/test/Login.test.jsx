@@ -119,10 +119,28 @@ describe("Login", () => {
     });
 
     expect(mockLogin).toHaveBeenCalledWith(
-      { email: "user@example.com", name: "Test User" },
+      { email: "user@example.com", name: "Test User", guestUntil: null, emailVerified: true },
       "fake-jwt"
     );
     expect(mockNavigate).toHaveBeenCalledWith("/dashboard", { replace: true });
+  });
+
+  it("signs in an account whose address is not confirmed yet, and keeps that fact", async () => {
+    // It has to get in this far to ask for the link again; what it finds on
+    // every signed-in page is "check your email" (see PrivateRoute).
+    client.post.mockResolvedValueOnce({
+      data: { email: "user@example.com", name: "Test User", token: "fake-jwt", emailVerified: false },
+    });
+
+    renderLogin();
+    fillAndSubmit();
+
+    await waitFor(() => {
+      expect(mockLogin).toHaveBeenCalledWith(
+        { email: "user@example.com", name: "Test User", guestUntil: null, emailVerified: false },
+        "fake-jwt"
+      );
+    });
   });
 
   it("goes back to the invite that sent them to sign in", async () => {

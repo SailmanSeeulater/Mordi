@@ -20,6 +20,9 @@ public interface UserTokenRepository extends JpaRepository<UserToken, Long> {
         User user,
         UserToken.Purpose purpose);
 
+    /** How many tokens of one kind one person has been issued since a moment, used or not. */
+    long countByUserAndPurposeAndCreatedAtAfter(User user, UserToken.Purpose purpose, LocalDateTime since);
+
     /** Retires every live token of one kind for one person. */
     @Modifying
     @Query("update UserToken t set t.usedAt = :now "

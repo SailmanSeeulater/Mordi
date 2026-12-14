@@ -50,11 +50,14 @@ class AuthServiceTest {
     @Mock
     private ActivityService activityService;
 
+    @Mock
+    private EmailVerificationService verification;
+
     private AuthService authService;
 
     @BeforeEach
     void setUp() {
-        authService = new AuthService(userRepository, passwordEncoder, jwtUtil, activityService);
+        authService = new AuthService(userRepository, passwordEncoder, jwtUtil, activityService, verification);
     }
 
     // ---- register() ------------------------------------------------------
@@ -84,6 +87,27 @@ class AuthServiceTest {
     }
 
     @Test
+    void register_leavesTheAccountUnverifiedAndEmailsTheLink() {
+        AuthRequest request = new AuthRequest();
+        request.setEmail("new@mordi.com");
+        request.setPassword("plainPassword123");
+        request.setName("New Sailor");
+
+        when(userRepository.existsByEmail("new@mordi.com")).thenReturn(false);
+        when(passwordEncoder.encode(anyString())).thenReturn("hashed");
+
+        AuthResponse response = authService.register(request);
+
+        ArgumentCaptor<User> savedUser = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(savedUser.capture());
+        assertThat(savedUser.getValue().getEmailVerifiedAt()).isNull();
+        assertThat(savedUser.getValue().isAwaitingVerification()).isTrue();
+        verify(verification).begin(savedUser.getValue());
+        // What tells the app to show "check your email" instead of itself.
+        assertThat(response.isEmailVerified()).isFalse();
+    }
+
+    @Test
     void register_withExistingEmail_throwsAndNeverSaves() {
         AuthRequest request = new AuthRequest();
         request.setEmail("taken@mordi.com");
@@ -100,6 +124,7 @@ class AuthServiceTest {
         // a duplicate-email attempt must never reach the database.
         verify(userRepository, never()).save(any());
         verify(jwtUtil, never()).generateToken(anyString(), any());
+        verifyNoInteractions(verification);
     }
 
     @Test
@@ -147,6 +172,28 @@ class AuthServiceTest {
         assertThat(response.getEmail()).isEqualTo("existing@mordi.com");
         assertThat(response.getName()).isEqualTo("Existing User");
         verify(activityService).markActive(existingUser);
+    }
+
+    @Test
+    void login_saysWhetherTheAddressIsConfirmedAndSendsNoEmailEitherWay() {
+        AuthRequest request = new AuthRequest();
+        request.setEmail("existing@mordi.com");
+        request.setPassword("correctPassword");
+
+        User waiting = new User();
+        waiting.setEmail("existing@mordi.com");
+        waiting.setPassword("hashed-existing-password");
+        when(userRepository.findByEmail("existing@mordi.com")).thenReturn(Optional.of(waiting));
+        when(passwordEncoder.matches("correctPassword", "hashed-existing-password")).thenReturn(true);
+
+        // Still signs in: that is how the person gets back to "check your
+        // email" from another browser. The lock is UnverifiedFilter.
+        assertThat(authService.login(request).isEmailVerified()).isFalse();
+
+        waiting.setEmailVerifiedAt(java.time.LocalDateTime.now());
+        assertThat(authService.login(request).isEmailVerified()).isTrue();
+
+        verifyNoInteractions(verification);
     }
 
     @Test

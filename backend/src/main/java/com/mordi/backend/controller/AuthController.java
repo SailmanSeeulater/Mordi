@@ -6,9 +6,12 @@ import com.mordi.backend.dto.AuthResponse;
 import com.mordi.backend.dto.ForgotPasswordRequest;
 import com.mordi.backend.dto.GuestRequest;
 import com.mordi.backend.dto.ResetPasswordRequest;
+import com.mordi.backend.dto.VerifyEmailRequest;
 import com.mordi.backend.exception.InvalidRefreshTokenException;
+import com.mordi.backend.model.User;
 import com.mordi.backend.service.ActivityService;
 import com.mordi.backend.service.AuthService;
+import com.mordi.backend.service.EmailVerificationService;
 import com.mordi.backend.service.GuestService;
 import com.mordi.backend.service.PasswordService;
 import com.mordi.backend.service.RefreshTokenService;
@@ -35,6 +38,7 @@ public class AuthController {
     private final SessionCookies cookies;
     private final ActivityService activityService;
     private final GuestService guestService;
+    private final EmailVerificationService verificationService;
 
     @PostMapping("/register")
     public ResponseEntity<AuthResponse> register(@Valid @RequestBody AuthRequest request) {
@@ -116,6 +120,19 @@ public class AuthController {
     public ResponseEntity<Void> reset(@Valid @RequestBody ResetPasswordRequest request) {
         passwordService.reset(request.getToken(), request.getPassword());
         return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * Where the emailed "confirm your email" link ends up. Open to anyone,
+     * signed in or not: the link is often opened on another device than the
+     * one that signed up. No session comes back. A browser already signed in
+     * to this account carries on; any other signs in with the password, so
+     * the link alone never opens an account.
+     */
+    @PostMapping("/verify")
+    public ResponseEntity<Map<String, String>> verify(@Valid @RequestBody VerifyEmailRequest request) {
+        User user = verificationService.verify(request.getToken());
+        return ResponseEntity.ok(Map.of("email", user.getEmail()));
     }
 
     private ResponseEntity<AuthResponse> withSession(AuthResponse body, String refreshToken) {

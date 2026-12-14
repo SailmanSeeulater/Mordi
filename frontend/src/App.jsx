@@ -1,5 +1,5 @@
 import { Suspense, lazy } from "react";
-import { Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { Routes, Route, Navigate } from "react-router-dom";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
 import Dashboard from "./pages/Dashboard";
@@ -23,10 +23,12 @@ const Together = lazy(() => import("./pages/Together"));
 const Join = lazy(() => import("./pages/Join"));
 const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
+const VerifyEmail = lazy(() => import("./pages/VerifyEmail"));
 const Privacy = lazy(() => import("./pages/Privacy"));
 const Terms = lazy(() => import("./pages/Terms"));
 const About = lazy(() => import("./pages/About"));
 const AdminUsage = lazy(() => import("./pages/AdminUsage"));
+import PrivateRoute from "./components/PrivateRoute";
 import { AuthProvider } from "./context/AuthContext";
 import { ThemeProvider } from "./context/ThemeContext";
 import { useAuth } from "./context/useAuth";
@@ -40,17 +42,6 @@ import { useTheme } from "./context/useTheme";
 function ThemedGround() {
   const { theme } = useTheme();
   return <div data-theme={theme} style={{ minHeight: "100svh", background: "var(--color-bg)" }} />;
-}
-
-function PrivateRoute({ children }) {
-  const { user, restoring } = useAuth();
-  const location = useLocation();
-  // While a stored-nothing load is still trying the refresh cookie, render
-  // nothing rather than bouncing a signed-in person to the sign-in page.
-  if (restoring) return null;
-  // Remember where they were headed (an invite link, say), so signing in or
-  // signing up brings them back to it.
-  return user ? children : <Navigate to="/login" replace state={{ from: location }} />;
 }
 
 /**
@@ -76,6 +67,9 @@ function App() {
           {/* Not PublicOnly: the emailed link has to work even in a browser
               that is signed in, and the page signs it out itself. */}
           <Route path="/reset-password" element={<ResetPassword />} />
+          {/* The same goes for the link that confirms an address, which is
+              as often opened on another device as on the one that signed up. */}
+          <Route path="/verify-email" element={<VerifyEmail />} />
           {/* Public, like the Terms and Privacy pages it sits beside. */}
           <Route path="/about" element={<About />} />
           <Route path="/privacy" element={<Privacy />} />

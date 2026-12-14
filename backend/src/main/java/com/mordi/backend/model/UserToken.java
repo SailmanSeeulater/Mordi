@@ -5,16 +5,15 @@ import java.time.LocalDateTime;
 import lombok.Data;
 
 /**
- * A one-time link: the token behind "reset your password" and, later, "verify
- * your email" and "delete my account". Single-use, short-lived, and stored
- * only as a hash.
+ * A one-time link: the token behind "reset your password" and "verify your
+ * email". Single-use, short-lived, and stored only as a hash.
  */
 @Data
 @Entity
 @Table(name = "user_tokens")
 public class UserToken {
 
-    public enum Purpose { PASSWORD_RESET }
+    public enum Purpose { PASSWORD_RESET, EMAIL_VERIFICATION }
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

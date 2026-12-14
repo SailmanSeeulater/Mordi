@@ -72,10 +72,27 @@ public class User {
     @Column(name = "guest_until")
     private LocalDateTime guestUntil;
 
+    // When the person opened the link sent to this address, which is the
+    // only proof that mail to it reaches them. Null until then. Accounts made
+    // before verification existed were all given their sign-up day (V28).
+    @JsonIgnore
+    @Column(name = "email_verified_at")
+    private LocalDateTime emailVerifiedAt;
+
     /** A "Try it" account the person has not saved yet. */
     @JsonIgnore
     public boolean isGuest() {
         return guestUntil != null;
+    }
+
+    /**
+     * An account whose address nobody has confirmed yet. It can sign in, ask
+     * for the link again and correct the address, and nothing else: see
+     * UnverifiedFilter. Never a guest, which has no address to confirm.
+     */
+    @JsonIgnore
+    public boolean isAwaitingVerification() {
+        return !isGuest() && emailVerifiedAt == null;
     }
 
     @PrePersist

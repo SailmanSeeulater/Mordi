@@ -15,14 +15,14 @@ A full-stack personal accountability web app. Set goals with a weekly target, lo
 | Database | PostgreSQL 16, versioned with Flyway |
 | Cache | Redis |
 | Auth | JWT (stateless), BCrypt |
-| Email | Resend (HTTP API; password reset links) |
+| Email | Resend (HTTP API; email confirmation and password reset links) |
 | Maps | Google Maps API |
 | Monitoring | Spring Boot Actuator (health/readiness) |
 | CI | GitHub Actions (backend tests, frontend lint/build) |
 
 ## Features
 
-- JWT authentication — register, login, stateless sessions; password reset by a one-time emailed link, and a change-password form that signs every other device out
+- JWT authentication — register, login, stateless sessions; a new account confirms its email address by a one-time emailed link before it can use the app (enforced by the server, not only the page); password reset by a one-time emailed link, and a change-password form that signs every other device out
 - Goals with a numeric weekly target (1–7 times a week), categories, and create / edit / archive
 - Daily entry logging with mood, attributed to a day
 - A week view that measures progress against the target you set — a day with nothing logged counts as missed only for goals meant to happen daily
@@ -86,9 +86,13 @@ Compose reads three values from `.env`: `DB_PASSWORD`, `JWT_SECRET`, and
 Optional, also read by Compose: `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` for
 push reminders, `RESEND_API_KEY` / `MAIL_FROM` / `APP_URL` for email, and
 `MORDI_FEED_KEY` (`openssl rand -base64 32`) for Google Calendar sync.
-Without a Resend key the backend logs each message it would have sent — the
-password-reset link included — so the reset flow can be tried locally with no
-mail account at all. `APP_URL` is the origin emailed links point at.
+Email is optional for running locally but not for a real deployment: a new
+account has to open an emailed link before it can use the app, so with no
+Resend key nobody new gets in. Without the key the backend sends nothing and
+logs a one-line warning per message; set
+`LOGGING_LEVEL_COM_MORDI_BACKEND_MAIL=DEBUG` and it logs each message in full,
+link included, which is how sign-up and password reset are tried locally with
+no mail account at all. `APP_URL` is the origin emailed links point at.
 
 ### Start everything with Docker Compose
 

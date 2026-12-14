@@ -41,6 +41,36 @@ public final class AccountEmails {
         return new Email(to, "Reset your Mordi password", text, html);
     }
 
+    public static Email verifyEmail(String to, String name, String link, Duration validFor) {
+        String hours = validFor.toHours() + " hours";
+        String text = """
+            %s
+
+            Confirm this is your email address to start using Mordi. Open this \
+            link within %s:
+
+            %s
+
+            If you didn't sign up for Mordi, ignore this email. Nothing happens \
+            unless the link is opened.
+
+            Mordi
+            """.formatted(greeting(name), hours, link);
+
+        String html = page(
+            paragraph(escape(greeting(name)))
+            + paragraph("Confirm this is your email address to start using Mordi. "
+                + "The link works for " + hours + ", and only once.")
+            + button(link, "Confirm my email")
+            + quiet("If you didn't sign up for Mordi, ignore this email. Nothing happens unless the link is opened.")
+            + """
+                <p style="margin:0;font-size:13px;line-height:1.5;color:#6b665e;word-break:break-all;">\
+                Or paste this into your browser:<br>%s</p>
+                """.formatted(escape(link)));
+
+        return new Email(to, "Confirm your email for Mordi", text, html);
+    }
+
     public static Email accountDeleted(String to, String name, String contact) {
         String text = """
             %s

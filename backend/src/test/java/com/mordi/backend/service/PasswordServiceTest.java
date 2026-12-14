@@ -5,6 +5,7 @@ import com.mordi.backend.mail.Email;
 import com.mordi.backend.mail.ResendMailer;
 import com.mordi.backend.model.User;
 import com.mordi.backend.repository.UserRepository;
+import java.time.LocalDateTime;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -111,6 +112,30 @@ class PasswordServiceTest {
         }
 
         @Test
+        void aResetProvesTheAddressSoItVerifiesAnAccountStillWaiting() {
+            // setUp leaves email_verified_at null.
+            when(tokens.consume("raw-token", PASSWORD_RESET)).thenReturn(me);
+            when(encoder.encode("newpassword1")).thenReturn("new-hash");
+
+            service.reset("raw-token", "newpassword1");
+
+            assertThat(me.getEmailVerifiedAt()).isNotNull();
+            assertThat(me.isAwaitingVerification()).isFalse();
+        }
+
+        @Test
+        void aResetLeavesAnEarlierVerificationDateAlone() {
+            LocalDateTime longAgo = LocalDateTime.of(2026, 1, 5, 8, 0);
+            me.setEmailVerifiedAt(longAgo);
+            when(tokens.consume("raw-token", PASSWORD_RESET)).thenReturn(me);
+            when(encoder.encode("newpassword1")).thenReturn("new-hash");
+
+            service.reset("raw-token", "newpassword1");
+
+            assertThat(me.getEmailVerifiedAt()).isEqualTo(longAgo);
+        }
+
+        @Test
         void aDeadLinkChangesNothing() {
             when(tokens.consume("stale", PASSWORD_RESET)).thenThrow(new LinkExpiredException());
 
@@ -119,6 +144,7 @@ class PasswordServiceTest {
 
             verify(users, never()).save(any());
             verifyNoInteractions(sessions, encoder);
+            assertThat(me.getEmailVerifiedAt()).isNull();
         }
     }
 

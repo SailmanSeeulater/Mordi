@@ -141,10 +141,28 @@ describe("Register", () => {
     });
 
     expect(mockLogin).toHaveBeenCalledWith(
-      { email: "user@example.com", name: "Test User" },
+      { email: "user@example.com", name: "Test User", guestUntil: null, emailVerified: true },
       "fake-jwt"
     );
     expect(mockNavigate).toHaveBeenCalledWith("/dashboard", { replace: true });
+  });
+
+  it("keeps the server's word that a new account's address is not confirmed yet", async () => {
+    // That is what makes every signed-in page show "check your email" instead
+    // of itself (see PrivateRoute) until the emailed link is opened.
+    client.post.mockResolvedValueOnce({
+      data: { email: "user@example.com", name: "Test User", token: "fake-jwt", emailVerified: false },
+    });
+
+    renderRegister();
+    fillAndSubmit();
+
+    await waitFor(() => {
+      expect(mockLogin).toHaveBeenCalledWith(
+        { email: "user@example.com", name: "Test User", guestUntil: null, emailVerified: false },
+        "fake-jwt"
+      );
+    });
   });
 
   it("shows a generic error message on failed registration, without leaking backend detail", async () => {

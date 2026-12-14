@@ -35,7 +35,14 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtUtil jwtUtil;
     private final ActivityService activityService;
+    private final EmailVerificationService verification;
 
+    /**
+     * Makes the account and emails the link that confirms its address. The
+     * session that comes back is a real one, but until that link is opened it
+     * is good only for asking for the link again or correcting the address:
+     * the reply says emailVerified false, and UnverifiedFilter holds the line.
+     */
     public AuthResponse register(AuthRequest request) {
         String email = EmailAddresses.normalize(request.getEmail());
         GuestService.refuseGuestAddress(email);
@@ -52,11 +59,17 @@ public class AuthService {
         user.setTermsVersion(TERMS_VERSION);
         user.setTermsAcceptedAt(LocalDateTime.now());
         userRepository.save(user);
+        verification.begin(user);
         activityService.markActive(user);
         String token = jwtUtil.generateToken(user.getEmail(), user.getId());
         return AuthResponse.of(token, user);
     }
 
+    /**
+     * An unverified account signs in like any other, so the person can get
+     * back to "check your email" from another browser; the reply tells the
+     * app which page to show.
+     */
     public AuthResponse login(AuthRequest request) {
         User user = userRepository
             .findByEmail(EmailAddresses.normalize(request.getEmail()))

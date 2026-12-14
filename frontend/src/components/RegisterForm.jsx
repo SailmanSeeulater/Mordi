@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { returnPath } from '../lib/returnTo';
 import { track } from '../lib/analytics';
+import { sessionUser } from '../lib/guest';
 import { useAuth } from '../context/useAuth';
 import client from '../api/client';
 import TermsConsent from './TermsConsent';
@@ -11,7 +12,9 @@ import './app.css';
  * The create-account form, one implementation for the /register page and the
  * landing page's account dialog, so the two cannot drift. A new account goes
  * back to the page that sent the person here (an invite link, say), or to the
- * dashboard.
+ * dashboard. What it finds there, until the address is confirmed, is "check
+ * your email": every signed-in page shows that instead of itself (see
+ * PrivateRoute).
  */
 export default function RegisterForm() {
   const [name, setName] = useState('');
@@ -30,7 +33,7 @@ export default function RegisterForm() {
     setSubmitting(true);
     try {
       const res = await client.post('/api/auth/register', { name, email, password });
-      login({ email: res.data.email, name: res.data.name }, res.data.token);
+      login(sessionUser(res.data), res.data.token);
       track('Sign up');
       navigate(returnPath(location.state), { replace: true });
     } catch (err) {
@@ -69,11 +72,15 @@ export default function RegisterForm() {
           id="register-email"
           type="email"
           autoComplete="email"
+          aria-describedby="register-email-hint"
           placeholder="you@example.com"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           required
         />
+        <p id="register-email-hint" className="app-field__hint">
+          We’ll email a link to confirm it.
+        </p>
       </div>
       <div className="app-field">
         <label htmlFor="register-password">Password</label>

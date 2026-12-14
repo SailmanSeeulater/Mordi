@@ -24,6 +24,7 @@ public class SecurityConfig {
     private final JwtFilter jwtFilter;
     private final RateLimitFilter rateLimitFilter;
     private final GuestFilter guestFilter;
+    private final UnverifiedFilter unverifiedFilter;
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
@@ -52,7 +53,8 @@ public class SecurityConfig {
             }))
             .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class)
             .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
-            .addFilterAfter(guestFilter, JwtFilter.class);
+            .addFilterAfter(guestFilter, JwtFilter.class)
+            .addFilterAfter(unverifiedFilter, JwtFilter.class);
         return http.build();
     }
 

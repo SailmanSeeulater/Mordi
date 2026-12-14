@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -55,10 +56,14 @@ public class JwtFilter extends OncePerRequestFilter {
                     .orElse(null);
                 if (account != null) {
                     // A guest ("Try it") is marked, so GuestFilter can hold
-                    // it to what a guest may do without a lookup of its own.
+                    // it to what a guest may do without a lookup of its own;
+                    // so is an account whose address is not confirmed yet,
+                    // which UnverifiedFilter turns away from the app.
+                    List<GrantedAuthority> marks = account.isGuest()
+                        ? List.of(GuestFilter.GUEST)
+                        : account.isAwaitingVerification() ? List.of(UnverifiedFilter.UNVERIFIED) : List.of();
                     UsernamePasswordAuthenticationToken auth =
-                        new UsernamePasswordAuthenticationToken(email, null,
-                            account.isGuest() ? List.of(GuestFilter.GUEST) : List.of());
+                        new UsernamePasswordAuthenticationToken(email, null, marks);
                     SecurityContextHolder.getContext().setAuthentication(auth);
                     activityService.markActive(account);
                 }

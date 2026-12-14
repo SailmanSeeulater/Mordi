@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { returnPath } from '../lib/returnTo';
+import { sessionUser } from '../lib/guest';
 import { useAuth } from '../context/useAuth';
 import client from '../api/client';
 import './app.css';
@@ -30,7 +31,7 @@ export default function SignInForm({ notice }) {
     setSubmitting(true);
     try {
       const res = await client.post('/api/auth/login', { email, password });
-      login({ email: res.data.email, name: res.data.name }, res.data.token);
+      login(sessionUser(res.data), res.data.token);
       navigate(returnPath(location.state), { replace: true });
     } catch (err) {
       // Only a 401 means the email and password don't match. A 429 is the
