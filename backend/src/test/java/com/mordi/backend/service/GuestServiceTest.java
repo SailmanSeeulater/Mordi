@@ -11,7 +11,6 @@ import com.mordi.backend.repository.UserRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -46,14 +45,13 @@ class GuestServiceTest {
     @Mock private JwtUtil jwt;
     @Mock private RefreshTokenService refreshTokens;
     @Mock private ActivityService activity;
-    @Mock private GuestSampleWeek sampleWeek;
     @Mock private EmailVerificationService verification;
 
     private GuestService service;
 
     @BeforeEach
     void setUp() {
-        service = new GuestService(users, encoder, jwt, refreshTokens, activity, sampleWeek, verification,
+        service = new GuestService(users, encoder, jwt, refreshTokens, activity, verification,
             Clock.fixed(NOW, ZoneOffset.UTC), Duration.ofDays(7), 500);
     }
 
@@ -63,10 +61,9 @@ class GuestServiceTest {
         return captor.getValue();
     }
 
-    private static GuestRequest request(String zone, Boolean sample) {
+    private static GuestRequest request(String zone) {
         GuestRequest request = new GuestRequest();
         request.setTimeZone(zone);
-        request.setSample(sample);
         return request;
     }
 
@@ -75,7 +72,7 @@ class GuestServiceTest {
         when(encoder.encode(anyString())).thenReturn("hash");
         when(jwt.generateToken(anyString(), any())).thenReturn("token");
 
-        AuthResponse body = service.start(request("Asia/Tokyo", null));
+        AuthResponse body = service.start(request("Asia/Tokyo"));
 
         User guest = saved();
         assertThat(guest.getEmail()).matches("guest-[0-9a-f]{32}@guest\\.invalid");
@@ -92,31 +89,12 @@ class GuestServiceTest {
     }
 
     @Test
-    void theSampleWeekEndsOnThePersonsOwnToday() {
-        when(encoder.encode(anyString())).thenReturn("hash");
-
-        service.start(request("Asia/Tokyo", null));
-
-        verify(sampleWeek).fill(any(User.class), org.mockito.ArgumentMatchers.eq(LocalDate.of(2026, 11, 20)));
-    }
-
-    @Test
     void anUnknownZoneIsReadAsUtc() {
         when(encoder.encode(anyString())).thenReturn("hash");
 
-        service.start(request("Not/AZone", true));
+        service.start(request("Not/AZone"));
 
         assertThat(saved().getTimeZone()).isEqualTo("UTC");
-        verify(sampleWeek).fill(any(User.class), org.mockito.ArgumentMatchers.eq(LocalDate.of(2026, 11, 19)));
-    }
-
-    @Test
-    void askingForAnEmptyAccountSkipsTheSample() {
-        when(encoder.encode(anyString())).thenReturn("hash");
-
-        service.start(request(null, false));
-
-        verify(sampleWeek, never()).fill(any(), any());
     }
 
     @Test

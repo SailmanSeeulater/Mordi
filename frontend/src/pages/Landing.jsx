@@ -193,7 +193,7 @@ export default function Landing() {
 
   // "Try it": a guest account, opened and signed in to in one step. The
   // server decides whether there is room (and says why not); the person
-  // lands on the dashboard of a sample fortnight.
+  // lands on an empty dashboard, as on a first sign-in.
   const [trying, setTrying] = useState(false);
   const [tryError, setTryError] = useState('');
   const tryIt = async () => {

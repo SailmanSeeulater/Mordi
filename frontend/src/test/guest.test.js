@@ -45,12 +45,11 @@ describe('guest helpers', () => {
     expect(seen.mock.calls[0][0].detail.reason).toBe('Sharing needs it.');
   });
 
-  it('starts a demo in the browser’s own zone, with the sample', async () => {
+  it('starts an empty demo in the browser’s own zone', async () => {
     client.post.mockResolvedValue({ data: { token: 't', email: 'g@guest.invalid', name: 'Guest', guestUntil: 'x' } });
     const session = await startGuest();
     expect(client.post).toHaveBeenCalledWith('/api/auth/guest', {
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      sample: true,
     });
     expect(sessionUser(session)).toEqual({
       email: 'g@guest.invalid',
